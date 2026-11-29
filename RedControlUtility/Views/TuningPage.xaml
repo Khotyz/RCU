@@ -42,7 +42,8 @@
                         <TextBlock x:Name="PowerValue" Grid.Column="2" VerticalAlignment="Center" />
                     </Grid>
                     <StackPanel x:Name="MmChartPanel" Spacing="4">
-                        <ctl:CurveChart x:Name="MmChart" rcu:Loc.Tip="Tuning.MmChartTip" Height="240" />
+                        <ctl:CurveChart x:Name="MmChart" rcu:Loc.Tip="Tuning.MmChartTip" Height="260" />
+                        <TextBlock TextWrapping="Wrap" Opacity="0.75" rcu:Loc.Key="Tuning.MmChartNote" />
                     </StackPanel>
                 </StackPanel>
             </Border>
@@ -96,7 +97,11 @@
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
                 <Button x:Name="FactoryButton" Click="Factory_Click" rcu:Loc.Key="Tuning.ResetFactory" rcu:Loc.Tip="Tuning.ResetFactoryTip" />
                 <Button x:Name="ReloadButton" Click="Reload_Click" rcu:Loc.Key="Common.ReloadFromDriver" rcu:Loc.Tip="Common.ReloadFromDriverTip" />
-                <Button x:Name="ApplyButton" Style="{StaticResource AccentButtonStyle}" Click="Apply_Click" rcu:Loc.Key="Common.Apply" rcu:Loc.Tip="Common.ApplyTip" />
+                <Button x:Name="ApplyButton" Style="{StaticResource AccentButtonStyle}" Click="Apply_Click" rcu:Loc.Key="Common.Apply" rcu:Loc.Tip="Common.ApplyTip">
+                    <Button.KeyboardAccelerators>
+                        <KeyboardAccelerator Key="Enter" Modifiers="Control" />
+                    </Button.KeyboardAccelerators>
+                </Button>
             </StackPanel>
         </Grid>
     </Border>

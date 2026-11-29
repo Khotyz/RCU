@@ -50,11 +50,37 @@
                     <TextBlock Style="{StaticResource SectionTitleStyle}" rcu:Loc.Key="Settings.GroupApps" />
                     <ToggleSwitch x:Name="PerAppToggle" rcu:Loc.Header="Settings.PerApp" rcu:Loc.Tip="Settings.PerAppTip" Toggled="Toggle_Changed" />
                     <ToggleSwitch x:Name="NotifyToggle" rcu:Loc.Header="Settings.NotifyOnProfile" rcu:Loc.Tip="Settings.NotifyOnProfileTip" Toggled="Toggle_Changed" />
+                    <ToggleSwitch x:Name="HotkeyToggle" rcu:Loc.Header="Settings.OverlayHotkey" rcu:Loc.Tip="Settings.OverlayHotkeyTip" Toggled="Hotkey_Changed" />
+                    <TextBlock rcu:Loc.Key="Settings.OverlayHotkeyKeys" Margin="0,4,0,0" />
+                    <ctl:HotkeyPicker x:Name="HotkeyPick" rcu:Loc.Tip="Settings.OverlayHotkeyKeysTip" />
                     <ComboBox x:Name="OverlayCornerCombo" Width="220" rcu:Loc.Header="Settings.OverlayCorner" rcu:Loc.Tip="Settings.OverlayCornerTip" SelectionChanged="OverlayCorner_Changed" />
                     <StackPanel Orientation="Horizontal" Spacing="12">
                         <NumberBox x:Name="OverlaySecondsBox" Width="220" Minimum="1" Maximum="30" SmallChange="1" LargeChange="5" SpinButtonPlacementMode="Inline" rcu:Loc.Header="Settings.OverlaySeconds" rcu:Loc.Tip="Settings.OverlaySecondsTip" ValueChanged="OverlaySeconds_Changed" />
                         <Button VerticalAlignment="Bottom" Click="OverlayTest_Click" rcu:Loc.Key="Settings.OverlayTest" rcu:Loc.Tip="Settings.OverlayTestTip" />
                     </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel Spacing="4">
+                    <TextBlock Style="{StaticResource SectionTitleStyle}" rcu:Loc.Key="Settings.GroupMetrics" />
+                    <ToggleSwitch x:Name="MetricsHotkeyToggle" rcu:Loc.Header="Settings.MetricsHotkey" rcu:Loc.Tip="Settings.MetricsHotkeyTip" Toggled="Metrics_Changed" />
+                    <TextBlock rcu:Loc.Key="Settings.OverlayHotkeyKeys" Margin="0,4,0,0" />
+                    <ctl:HotkeyPicker x:Name="MetricsHotkeyPick" rcu:Loc.Tip="Settings.OverlayHotkeyKeysTip" />
+                    <ComboBox x:Name="MetricsCornerCombo" Width="220" rcu:Loc.Header="Settings.MetricsCorner" rcu:Loc.Tip="Settings.MetricsCornerTip" SelectionChanged="MetricsCombo_Changed" />
+                    <ToggleSwitch x:Name="MetricsGraphsToggle" rcu:Loc.Header="Settings.MetricsGraphs" rcu:Loc.Tip="Settings.MetricsGraphsTip" Toggled="Metrics_Changed" />
+                    <TextBlock rcu:Loc.Key="Settings.MetricsItems" Margin="0,6,0,0" />
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <CheckBox x:Name="MetricUsageBox" rcu:Loc.Key="Metric.Usage" Click="Metrics_Changed" />
+                        <CheckBox x:Name="MetricTempBox" rcu:Loc.Key="Metric.Temp" Click="Metrics_Changed" />
+                        <CheckBox x:Name="MetricClockBox" rcu:Loc.Key="Metric.Clock" Click="Metrics_Changed" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <CheckBox x:Name="MetricPowerBox" rcu:Loc.Key="Metric.Power" Click="Metrics_Changed" />
+                        <CheckBox x:Name="MetricFanBox" rcu:Loc.Key="Metric.Fan" Click="Metrics_Changed" />
+                        <CheckBox x:Name="MetricVramBox" rcu:Loc.Key="Metric.Vram" Click="Metrics_Changed" />
+                    </StackPanel>
+                    <Button Margin="0,6,0,0" Click="MetricsToggle_Click" rcu:Loc.Key="Settings.MetricsToggle" rcu:Loc.Tip="Settings.MetricsToggleTip" />
                 </StackPanel>
             </Border>
 

@@ -2,7 +2,7 @@
 
 A small, open-source control panel for AMD Radeon graphics cards on Windows. Unofficial community project, not affiliated with AMD.
 
-![version](https://img.shields.io/badge/version-0.2.14-blue)
+![version](https://img.shields.io/badge/version-0.3.0-blue)
 
 ## What is RCU?
 
@@ -16,7 +16,7 @@ RCU replaces AMD Software (Adrenalin) for everyday use. Install only the AMD gra
 
 It works with Radeon cards from Polaris (RX 400/500) to RDNA 4, uses very little memory and CPU, and does not need AMD Software to be installed or running.
 
-> **Status:** version 0.2.14, early release. Not every driver and GPU combination behaves the same. If an option does not respond, **Settings → Diagnostics** shows exactly what the driver answered. See [Troubleshooting](#troubleshooting).
+> **Status:** version 0.3.0, early release. Not every driver and GPU combination behaves the same. If an option does not respond, **Settings → Diagnostics** shows exactly what the driver answered. See [Troubleshooting](#troubleshooting).
 
 ## Install
 
@@ -38,7 +38,7 @@ Your settings live in `%APPDATA%\RedControlUtility` and the logs in `%LOCALAPPDA
 | Display (per monitor) | FreeSync, Virtual Super Resolution, GPU scaling, integer scaling, scaling mode, custom color (hue, saturation, brightness, contrast, temperature) |
 | 3D features | Radeon Anti-Lag, AMD Fluid Motion Frames (AFMF), FSR upgrade, Radeon Super Resolution, Image Sharpening, Radeon Boost, Radeon Chill, Enhanced Sync, V-Sync, anisotropic filtering, tessellation |
 | Game profiles | any mix of the options above, applied only while the game runs |
-| Extras | live sensors and history charts, color profiles, game overlay, tray icon, crash recovery, shader cache cleanup, diagnostics |
+| Extras | live sensors and history charts, color profiles, game and live metrics overlays with global shortcuts, tray icon, crash recovery, shader cache cleanup, diagnostics |
 
 An option your card or driver does not offer stays greyed out.
 
@@ -114,9 +114,15 @@ If the video driver stops responding and recovers while an undervolt or overcloc
 
 RCU starts in Simple mode: Dashboard, Apps, Tuning and Settings. Advanced mode also shows Display and Profiles, image quality options, VRAM tuning, the fan curve and the voltage state editor. Advanced fields stay in place and are dimmed, so the window never jumps around.
 
-## Game overlay
+## Overlays
 
-When a game with a profile starts, a small overlay shows in the corner of its screen listing what the profile turned on or off. It never takes focus, lets clicks through and disappears by itself (3 seconds by default). Configure it in Settings. Games in exclusive fullscreen may hide it.
+RCU has two overlays. Both are drawn on top of the game, never take focus, let clicks through and use the colors of the theme you picked. Games in exclusive fullscreen may hide them.
+
+**Profile overlay.** When a game with a profile starts, a small overlay shows in the corner of its screen listing what the profile turned on or off. It disappears by itself (3 seconds by default). Configure it in Settings.
+
+**Live metrics overlay.** A small panel with GPU usage, temperature, clock, power, fan speed and VRAM used. Each value has a graph of the last minute under it. In Settings you choose the corner, which metrics to show and whether to draw the graphs. The sensors are only read while the panel is visible, so it costs nothing when hidden.
+
+**Global shortcuts.** Each overlay has its own optional shortcut in Settings. Click the shortcut button and press the keys you want: one, two or three keys all work. The suggestions menu lists a few common reference shortcuts and some extra ones. The defaults are Ctrl+Shift+O for the metrics overlay and Alt+R for the profile overlay. Press the shortcut once to show an overlay and again to hide it, from anywhere, even inside a game. Both are off by default. If another program already uses the combination, Settings tells you so you can pick another.
 
 ## Interactive charts
 

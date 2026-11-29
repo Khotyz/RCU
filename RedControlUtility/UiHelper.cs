@@ -16,6 +16,129 @@ public static class UiHelper
         set => Interlocked.Exchange(ref _lastTuningApplyTicks, value.Ticks);
     }
 
+    private static NumberBox? OwnerBox(DependencyObject? d)
+    {
+        while (d != null)
+        {
+            if (d is NumberBox nb) return nb;
+            d = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(d);
+        }
+
+        return null;
+    }
+
+    private static T? FindNamed<T>(DependencyObject root, string name) where T : FrameworkElement
+    {
+        int n = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < n; i++)
+        {
+            var c = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(root, i);
+            if (c is T fe && fe.Name == name) return fe;
+            var r = FindNamed<T>(c, name);
+            if (r != null) return r;
+        }
+
+        return null;
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TextBox, object> TrimmedBoxes = new();
+
+    public static void OnFocusIn(object sender, RoutedEventArgs e)
+    {
+        if (e.OriginalSource is not TextBox tb || TrimmedBoxes.TryGetValue(tb, out _) || OwnerBox(tb) == null) return;
+        TrimmedBoxes.Add(tb, new object());
+        try
+        {
+            tb.ApplyTemplate();
+            var del = FindNamed<Button>(tb, "DeleteButton");
+            if (del == null) return;
+            del.Width = 0;
+            del.MinWidth = 0;
+            del.Padding = new Thickness(0);
+            del.Margin = new Thickness(0);
+            del.Opacity = 0;
+            del.IsHitTestVisible = false;
+            del.IsTabStop = false;
+        }
+        catch
+        {
+        }
+    }
+
+    private static ContentControl? _sink;
+    private static Panel? _sinkRoot;
+
+    private static bool IsInside(DependencyObject? d, DependencyObject root)
+    {
+        while (d != null)
+        {
+            if (ReferenceEquals(d, root)) return true;
+            d = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(d);
+        }
+
+        return false;
+    }
+
+    private static bool ReleaseFocus()
+    {
+        if (_sink == null) return false;
+        if (_sink.Focus(FocusState.Programmatic)) return true;
+        _sink.IsTabStop = true;
+        bool ok = _sink.Focus(FocusState.Programmatic);
+        _sink.IsTabStop = false;
+        return ok;
+    }
+
+    public static void OnEnterKey(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (e.Key != Windows.System.VirtualKey.Enter) return;
+        if (e.OriginalSource is not TextBox tb || tb.AcceptsReturn || tb.IsReadOnly) return;
+        var owner = OwnerBox(tb);
+        var root = tb.XamlRoot;
+        bool useSink = _sinkRoot != null && IsInside(tb, _sinkRoot);
+        tb.DispatcherQueue.TryEnqueue(() =>
+        {
+            try
+            {
+                if (useSink && ReleaseFocus()) return;
+                for (int i = 0; i < 4; i++)
+                {
+                    Microsoft.UI.Xaml.Input.FocusManager.TryMoveFocus(Microsoft.UI.Xaml.Input.FocusNavigationDirection.Next);
+                    var f = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(root) as DependencyObject;
+                    if (owner == null || f == null || !ReferenceEquals(OwnerBox(f), owner)) break;
+                }
+            }
+            catch
+            {
+            }
+        });
+    }
+
+    public static void HookEnter(UIElement root)
+    {
+        if (root is Panel panel && _sink == null)
+        {
+            _sink = new ContentControl
+            {
+                Width = 1,
+                Height = 1,
+                Opacity = 0,
+                IsTabStop = false,
+                IsHitTestVisible = false,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Top,
+                UseSystemFocusVisuals = false,
+                FocusVisualPrimaryThickness = new Thickness(0),
+                FocusVisualSecondaryThickness = new Thickness(0)
+            };
+            panel.Children.Add(_sink);
+            _sinkRoot = panel;
+        }
+
+        root.AddHandler(UIElement.KeyDownEvent, new Microsoft.UI.Xaml.Input.KeyEventHandler(OnEnterKey), true);
+        root.GotFocus += OnFocusIn;
+    }
+
     public static void PaintTip(ToolTip tip)
     {
         var c = ThemeService.Colors;

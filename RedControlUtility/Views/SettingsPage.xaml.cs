@@ -18,6 +18,8 @@ public sealed partial class SettingsPage : Page
     public SettingsPage()
     {
         InitializeComponent();
+        HotkeyPick.Changed += () => Hotkey_Changed(this, new RoutedEventArgs());
+        MetricsHotkeyPick.Changed += () => Metrics_Changed(this, new RoutedEventArgs());
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -82,6 +84,22 @@ public sealed partial class SettingsPage : Page
             string[] corners = { "Corner.TopLeft", "Corner.TopRight", "Corner.BottomLeft", "Corner.BottomRight", "Corner.TopCenter" };
             for (int i = 0; i < corners.Length; i++) OverlayCornerCombo.Items.Add(Item(L(corners[i]), i));
             OverlayCornerCombo.SelectedIndex = Math.Clamp(S.OverlayCorner, 0, corners.Length - 1);
+            HotkeyToggle.IsOn = S.OverlayHotkeyEnabled;
+            HotkeyPick.Set(S.OverlayHotkeyMods, S.OverlayHotkeyKey);
+            HotkeyPick.IsEnabled = S.OverlayHotkeyEnabled;
+            MetricsHotkeyToggle.IsOn = S.MetricsHotkeyEnabled;
+            MetricsHotkeyPick.Set(S.MetricsHotkeyMods, S.MetricsHotkeyKey);
+            MetricsHotkeyPick.IsEnabled = S.MetricsHotkeyEnabled;
+            MetricsCornerCombo.Items.Clear();
+            for (int i = 0; i < corners.Length; i++) MetricsCornerCombo.Items.Add(Item(L(corners[i]), i));
+            MetricsCornerCombo.SelectedIndex = Math.Clamp(S.MetricsCorner, 0, corners.Length - 1);
+            MetricsGraphsToggle.IsOn = S.MetricsGraphs;
+            MetricUsageBox.IsChecked = (S.MetricsItems & MetricsOverlayService.ItemUsage) != 0;
+            MetricTempBox.IsChecked = (S.MetricsItems & MetricsOverlayService.ItemTemp) != 0;
+            MetricClockBox.IsChecked = (S.MetricsItems & MetricsOverlayService.ItemClock) != 0;
+            MetricPowerBox.IsChecked = (S.MetricsItems & MetricsOverlayService.ItemPower) != 0;
+            MetricFanBox.IsChecked = (S.MetricsItems & MetricsOverlayService.ItemFan) != 0;
+            MetricVramBox.IsChecked = (S.MetricsItems & MetricsOverlayService.ItemVram) != 0;
             StartWithWindowsToggle.IsOn = StartupService.IsEnabled();
             StartMinimizedToggle.IsOn = S.StartMinimized;
 
@@ -220,6 +238,51 @@ public sealed partial class SettingsPage : Page
         App.Settings.Save();
         ShowOverlayPreview();
     }
+
+    private void Hotkey_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        S.OverlayHotkeyMods = HotkeyPick.Mods;
+        S.OverlayHotkeyKey = HotkeyPick.Key;
+        S.OverlayHotkeyEnabled = HotkeyToggle.IsOn;
+        HotkeyPick.IsEnabled = HotkeyToggle.IsOn;
+        bool ok = HotkeyService.Shared.Apply(HotkeyService.SlotProfile, S.OverlayHotkeyEnabled, S.OverlayHotkeyMods, S.OverlayHotkeyKey);
+        App.Settings.Save();
+        if (!ok && S.OverlayHotkeyEnabled) Show(StatusBar, InfoBarSeverity.Warning, L("Settings.OverlayHotkeyFailed"));
+    }
+
+    private void MetricsCombo_Changed(object sender, SelectionChangedEventArgs e) => Metrics_Changed(sender, e);
+
+    private void Metrics_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        S.MetricsHotkeyMods = MetricsHotkeyPick.Mods;
+        S.MetricsHotkeyKey = MetricsHotkeyPick.Key;
+        if (MetricsCornerCombo.SelectedItem is ComboBoxItem { Tag: int c }) S.MetricsCorner = c;
+        S.MetricsHotkeyEnabled = MetricsHotkeyToggle.IsOn;
+        S.MetricsGraphs = MetricsGraphsToggle.IsOn;
+        MetricsHotkeyPick.IsEnabled = MetricsHotkeyToggle.IsOn;
+        int items = 0;
+        if (MetricUsageBox.IsChecked == true) items |= MetricsOverlayService.ItemUsage;
+        if (MetricTempBox.IsChecked == true) items |= MetricsOverlayService.ItemTemp;
+        if (MetricClockBox.IsChecked == true) items |= MetricsOverlayService.ItemClock;
+        if (MetricPowerBox.IsChecked == true) items |= MetricsOverlayService.ItemPower;
+        if (MetricFanBox.IsChecked == true) items |= MetricsOverlayService.ItemFan;
+        if (MetricVramBox.IsChecked == true) items |= MetricsOverlayService.ItemVram;
+        if (items == 0)
+        {
+            items = MetricsOverlayService.ItemUsage;
+            MetricUsageBox.IsChecked = true;
+        }
+
+        S.MetricsItems = items;
+        bool ok = HotkeyService.Shared.Apply(HotkeyService.SlotMetrics, S.MetricsHotkeyEnabled, S.MetricsHotkeyMods, S.MetricsHotkeyKey);
+        App.Settings.Save();
+        MetricsOverlayService.Shared.Reconfigure();
+        if (!ok && S.MetricsHotkeyEnabled) Show(StatusBar, InfoBarSeverity.Warning, L("Settings.OverlayHotkeyFailed"));
+    }
+
+    private void MetricsToggle_Click(object sender, RoutedEventArgs e) => MetricsOverlayService.Shared.Toggle();
 
     private void OverlayTest_Click(object sender, RoutedEventArgs e) => ShowOverlayPreview();
 

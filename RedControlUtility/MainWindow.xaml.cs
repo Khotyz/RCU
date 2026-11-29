@@ -33,6 +33,7 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         NavView.IsPaneOpen = App.Settings.Current.NavPaneOpen;
+        UiHelper.HookEnter(RootGrid);
         ContentFrame.NavigationFailed += (_, e) =>
         {
             LogService.Error($"Navigation failed ({e.SourcePageType?.Name}): {e.Exception}");
@@ -198,10 +199,21 @@ public sealed partial class MainWindow : Window
             {
                 App.Engine.ActiveChanged -= OnEngineActiveChanged;
                 _tray.Dispose();
+                HotkeyService.Shared.Dispose();
+                MetricsOverlayService.Shared.Dispose();
                 OverlayService.Shared.Dispose();
             };
 
             _tray.Show();
+
+            HotkeyService.Shared.Initialize(hwnd);
+            HotkeyService.Shared.Pressed += slot => DispatcherQueue.TryEnqueue(() =>
+            {
+                if (slot == HotkeyService.SlotMetrics) MetricsOverlayService.Shared.Toggle();
+                else ToggleOverlayFromHotkey();
+            });
+            HotkeyService.Shared.Apply(HotkeyService.SlotProfile, App.Settings.Current.OverlayHotkeyEnabled, App.Settings.Current.OverlayHotkeyMods, App.Settings.Current.OverlayHotkeyKey);
+            HotkeyService.Shared.Apply(HotkeyService.SlotMetrics, App.Settings.Current.MetricsHotkeyEnabled, App.Settings.Current.MetricsHotkeyMods, App.Settings.Current.MetricsHotkeyKey);
 
             App.Engine.ActiveChanged += OnEngineActiveChanged;
         }
@@ -226,6 +238,30 @@ public sealed partial class MainWindow : Window
         });
     }
 
+    private void ToggleOverlayFromHotkey()
+    {
+        if (OverlayService.Shared.IsShowing)
+        {
+            OverlayService.Shared.Close();
+            return;
+        }
+
+        try
+        {
+            var p = App.Engine.Active;
+            if (p == null)
+            {
+                OverlayService.Shared.Show("Red Control Utility", new List<OverlayItem> { new(UiHelper.L("Dashboard.ActiveAppNone"), string.Empty, false) }, 0, App.Settings.Current.OverlayCorner);
+                return;
+            }
+
+            var items = ProfileSummary.Build(p, App.Hardware.Caps.Graphics,
+                App.Hardware.CurrentGpu.Architecture.SupportsFsr4() && (App.Hardware.Caps.Graphics.Fsr || Services.Adl.DriverFsrService.IsSupported()));
+            OverlayService.Shared.Show(UiHelper.L("Notify.Title", string.IsNullOrWhiteSpace(p.Name) ? p.ExeName : p.Name), items, 0, App.Settings.Current.OverlayCorner);
+        }
+        catch (Exception ex) { LogService.Error($"Overlay: {ex.Message}"); }
+    }
+
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _trimTimer;
 
     private void TrimTimer_Tick(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
@@ -233,6 +269,8 @@ public sealed partial class MainWindow : Window
         if (AppWindow.IsVisible) sender.Stop();
         else MemoryService.Trim();
     }
+
+    public void BringToFront() => RestoreFromTray();
 
     private void RestoreFromTray()
     {

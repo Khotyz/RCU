@@ -117,6 +117,7 @@ public static class ThemeService
         dlg.Foreground = TextBrush();
         dlg.BorderBrush = BorderBrush();
         dlg.BorderThickness = new Thickness(1);
+        UiHelper.HookEnter(dlg);
         dlg.Opened += (s, _) => PaintDialog(s);
         return dlg.ShowAsync();
     }

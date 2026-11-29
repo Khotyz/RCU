@@ -126,7 +126,7 @@ public sealed class OverlayService : IDisposable
         SetWindowRgn(_hwnd, CreateRoundRectRgn(0, 0, _w + 1, _h + 1, (int)(16 * _scale), (int)(16 * _scale)), true);
         ShowWindow(_hwnd, SW_SHOWNOACTIVATE);
         SetWindowPos(_hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
-        SetTimer(_hwnd, new UIntPtr(1), (uint)Math.Clamp(seconds * 1000, 500, 120000), IntPtr.Zero);
+        if (seconds > 0) SetTimer(_hwnd, new UIntPtr(1), (uint)Math.Clamp(seconds * 1000, 500, 120000), IntPtr.Zero);
     }
 
     public void Close()

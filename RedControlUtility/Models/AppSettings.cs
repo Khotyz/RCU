@@ -47,6 +47,15 @@ public sealed class AppSettings
     public double OverlaySeconds { get => _overlaySeconds; set => _overlaySeconds = Math.Round(value); }
 
     public int OverlayCorner { get; set; }
+    public bool OverlayHotkeyEnabled { get; set; }
+    public uint OverlayHotkeyMods { get; set; } = 1;
+    public uint OverlayHotkeyKey { get; set; } = 0x52;
+    public bool MetricsHotkeyEnabled { get; set; }
+    public uint MetricsHotkeyMods { get; set; } = 6;
+    public uint MetricsHotkeyKey { get; set; } = 0x4F;
+    public int MetricsCorner { get; set; } = 1;
+    public int MetricsItems { get; set; } = 0x3F;
+    public bool MetricsGraphs { get; set; } = true;
     public bool StartWithWindows { get; set; }
     public bool StartMinimized { get; set; }
     public int SensorIntervalMs { get; set; } = 1000;

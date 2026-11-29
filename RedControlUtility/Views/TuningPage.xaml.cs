@@ -83,7 +83,7 @@ public sealed partial class TuningPage : Page
         App.Localization.LanguageChanged -= LoadAll;
     }
 
-    private static NumberBox Box(double min, double max, double value, double width = 130)
+    private static NumberBox Box(double min, double max, double value, double width = 170)
     {
         return new NumberBox
         {
@@ -191,6 +191,7 @@ public sealed partial class TuningPage : Page
             FanChart.Visibility = FanRows.Visibility = FanPresetCombo.Visibility = hasCurve ? Visibility.Visible : Visibility.Collapsed;
             ZeroRpmToggle.Visibility = s.ZeroRpm != null && t.ZeroRpmSupported ? Visibility.Visible : Visibility.Collapsed;
             ZeroRpmToggle.IsOn = s.ZeroRpm == true;
+            FanChart.SetZeroZone(ZeroRpmToggle.IsOn && ZeroRpmToggle.Visibility == Visibility.Visible, L("Tuning.ZeroRpmZone"));
             bool hasMinimum = t.FanMinRpmRange.IsValid && s.FanMinRpm != null;
             bool hasTarget = t.FanTargetRpmRange.IsValid && s.FanTargetRpm != null;
             FanRpmPanel.Visibility = hasMinimum || hasTarget ? Visibility.Visible : Visibility.Collapsed;
@@ -231,8 +232,8 @@ public sealed partial class TuningPage : Page
         {
             int idx = i;
             var p = _states[i];
-            var f = Box(t.StateFreqRange.IsValid ? t.StateFreqRange.Min : 0, t.StateFreqRange.IsValid ? t.StateFreqRange.Max : 5000, p.FrequencyMHz, 140);
-            var v = Box(t.StateVoltageRange.IsValid ? t.StateVoltageRange.Min : 0, t.StateVoltageRange.IsValid ? t.StateVoltageRange.Max : 1500, p.VoltageMv, 140);
+            var f = Box(t.StateFreqRange.IsValid ? t.StateFreqRange.Min : 0, t.StateFreqRange.IsValid ? t.StateFreqRange.Max : 5000, p.FrequencyMHz, 170);
+            var v = Box(t.StateVoltageRange.IsValid ? t.StateVoltageRange.Min : 0, t.StateVoltageRange.IsValid ? t.StateVoltageRange.Max : 1500, p.VoltageMv, 170);
             f.SmallChange = Math.Max(1, t.StateFreqRange.Step);
             v.SmallChange = Math.Max(1, t.StateVoltageRange.Step);
             f.ValueChanged += (_, _) => { if (_loading || double.IsNaN(f.Value)) return; _states[idx].FrequencyMHz = (int)f.Value; StatesEdited(); };
@@ -331,7 +332,11 @@ public sealed partial class TuningPage : Page
         RefreshFanChart();
     }
 
-    private void RefreshFanChart() => FanChart.SetPoints(_fan.Select(p => ((double)p.TemperatureC, (double)p.FanSpeedPercent)));
+    private void RefreshFanChart()
+    {
+        FanChart.SetZeroZone(ZeroRpmToggle.IsOn && ZeroRpmToggle.Visibility == Visibility.Visible, L("Tuning.ZeroRpmZone"));
+        FanChart.SetPoints(_fan.Select(p => ((double)p.TemperatureC, (double)p.FanSpeedPercent)));
+    }
 
     private void UpdateVoltageLabel()
     {
@@ -500,6 +505,7 @@ public sealed partial class TuningPage : Page
         _fan[i].FanSpeedPercent = (int)Math.Round(y);
         NormalizeFan(i);
         MarkPending();
+        FanChart.SetZeroZone(ZeroRpmToggle.IsOn && ZeroRpmToggle.Visibility == Visibility.Visible, L("Tuning.ZeroRpmZone"));
     }
 
     private void NormalizeFan(int pivot)
@@ -564,7 +570,11 @@ public sealed partial class TuningPage : Page
         _loading = was;
         MarkPending();
     }
-    private void Field_Toggled(object sender, RoutedEventArgs e) => Changed(false);
+    private void Field_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (ReferenceEquals(sender, ZeroRpmToggle)) RefreshFanChart();
+        Changed(false);
+    }
 
     private void Changed(bool live)
     {

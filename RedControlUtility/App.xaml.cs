@@ -44,6 +44,14 @@ public partial class App : Application
         var s = Settings.Current;
         Localization.LoadLanguage(string.IsNullOrEmpty(s.Language) ? LocalizationService.DetectSystemLanguage() : s.Language);
 
+        string[] startArgs = Environment.GetCommandLineArgs();
+        bool oneShot = startArgs.Any(a => string.Equals(a, "--apply", StringComparison.OrdinalIgnoreCase) || string.Equals(a, "--launch", StringComparison.OrdinalIgnoreCase));
+        if (!oneShot && !SingleInstance.Acquire())
+        {
+            SingleInstance.NotifyExisting();
+            Environment.Exit(0);
+        }
+
         Hardware.Initialize(s.Backend, s.GpuIndex);
         Sensors = new SensorService(Hardware);
 
@@ -87,6 +95,7 @@ public partial class App : Application
 
         try { File.Delete(AppPaths.PendingFlag); } catch { }
         MainWindowInstance = new MainWindow();
+        SingleInstance.Listen(() => MainWindowInstance?.DispatcherQueue.TryEnqueue(() => (MainWindowInstance as MainWindow)?.BringToFront()));
         if (MainWindowInstance is MainWindow themed) ThemeService.Apply(themed);
         MainWindowInstance.Closed += (_, _) =>
         {
