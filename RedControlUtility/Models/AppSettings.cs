@@ -55,7 +55,10 @@ public sealed class AppSettings
     public uint MetricsHotkeyKey { get; set; } = 0x4F;
     public int MetricsCorner { get; set; } = 1;
     public int MetricsItems { get; set; } = 0x3F;
-    public bool MetricsGraphs { get; set; } = true;
+    public int MetricsLayout { get; set; }
+    public int MetricsColumns { get; set; } = 3;
+    public int MetricsPreset { get; set; } = 6;
+    public bool MetricsAutoOpen { get; set; }
     public bool StartWithWindows { get; set; }
     public bool StartMinimized { get; set; }
     public int SensorIntervalMs { get; set; } = 1000;

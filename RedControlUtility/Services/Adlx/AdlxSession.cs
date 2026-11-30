@@ -317,6 +317,38 @@ public sealed partial class AdlxSession : IDisposable
         return snap;
     }
 
+    public int? ReadFps()
+    {
+        lock (_sync)
+        {
+            if (_perf == null) return null;
+            try
+            {
+                if (!_perf.GetPtr(20, out IntPtr p).Succeeded() || p == IntPtr.Zero) return null;
+                using var f = new AdlxObject(p);
+                return f.GetInt(4, out int fps).Succeeded() && fps >= 0 ? fps : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+    }
+
+    public void SetFpsTracking(bool on)
+    {
+        lock (_sync)
+        {
+            try
+            {
+                _perf?.Invoke(on ? 11 : 12);
+            }
+            catch
+            {
+            }
+        }
+    }
+
     public int TotalSystemRamMb()
     {
         lock (_sync)

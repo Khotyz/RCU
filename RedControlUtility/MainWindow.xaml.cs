@@ -227,6 +227,12 @@ public sealed partial class MainWindow : Window
     {
         DispatcherQueue.TryEnqueue(() =>
         {
+            if (App.Settings.Current.MetricsAutoOpen)
+            {
+                if (p != null) MetricsOverlayService.Shared.ShowAuto();
+                else MetricsOverlayService.Shared.CloseAuto();
+            }
+
             if (p == null || !App.Settings.Current.NotifyOnProfile) return;
             try
             {
@@ -264,10 +270,18 @@ public sealed partial class MainWindow : Window
 
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _trimTimer;
 
+    private int _trimTicks;
+
     private void TrimTimer_Tick(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
     {
-        if (AppWindow.IsVisible) sender.Stop();
-        else MemoryService.Trim();
+        if (AppWindow.IsVisible)
+        {
+            sender.Stop();
+            return;
+        }
+
+        if (++_trimTicks % 5 == 0) MemoryService.Trim();
+        else MemoryService.TrimLight();
     }
 
     public void BringToFront() => RestoreFromTray();
@@ -305,7 +319,7 @@ public sealed partial class MainWindow : Window
         t.Tick += (_, _) => MemoryService.Trim();
         t.Start();
         _trimTimer ??= DispatcherQueue.CreateTimer();
-        _trimTimer.Interval = TimeSpan.FromMinutes(5);
+        _trimTimer.Interval = TimeSpan.FromMinutes(1);
         _trimTimer.IsRepeating = true;
         _trimTimer.Tick -= TrimTimer_Tick;
         _trimTimer.Tick += TrimTimer_Tick;
@@ -371,6 +385,7 @@ public sealed partial class MainWindow : Window
                 "Dashboard" => typeof(DashboardPage),
                 "Display" => typeof(DisplayPage),
                 "Apps" => typeof(AppsPage),
+                "Overlay" => typeof(OverlayPage),
                 "Tuning" => typeof(TuningPage),
                 "Profiles" => typeof(ProfilesPage),
                 "Settings" => typeof(SettingsPage),

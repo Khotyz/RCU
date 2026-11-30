@@ -138,7 +138,11 @@ public partial class App : Application
 
         if (Settings.Current.CheckForUpdates)
         {
-            _ = Task.Run(async () => await UpdateService.CheckAsync());
+            _ = Task.Run(async () =>
+            {
+                await UpdateService.CheckAsync();
+                TrimIfHidden();
+            });
         }
 
         if (!RecoveredFromCrash)
@@ -149,9 +153,24 @@ public partial class App : Application
             LogService.Info($"Aplicar ao iniciar: {report.Summary}");
         }
 
+        TrimIfHidden();
         _ = Task.Run(() => DisplayPersistence.Reapply(true));
         DisplayPersistence.Start();
         TuningPersistence.Start();
+    }
+
+    public static void TrimIfHidden()
+    {
+        try
+        {
+            MainWindowInstance?.DispatcherQueue.TryEnqueue(() =>
+            {
+                if (MainWindowInstance?.AppWindow.IsVisible != true) MemoryService.Trim();
+            });
+        }
+        catch
+        {
+        }
     }
 
     private static void OnGpuUnstable(string what)

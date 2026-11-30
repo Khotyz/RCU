@@ -45,6 +45,7 @@
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
                 <NavigationViewItem Icon="Play" Tag="Apps" rcu:Loc.Key="Nav.Apps" />
+                <NavigationViewItem Icon="View" Tag="Overlay" rcu:Loc.Key="Nav.Overlay" />
                 <NavigationViewItem Icon="Repair" Tag="Tuning" rcu:Loc.Key="Nav.Tuning" />
                 <NavigationViewItem x:Name="NavProfilesItem" Icon="Save" Tag="Profiles" rcu:Loc.Key="Nav.Profiles" />
                 <NavigationViewItem Icon="Setting" Tag="Settings" rcu:Loc.Key="Nav.Settings" />

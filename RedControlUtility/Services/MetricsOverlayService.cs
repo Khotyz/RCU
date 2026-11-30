@@ -5,15 +5,51 @@ namespace RedControlUtility.Services;
 
 public sealed class MetricsOverlayService : IDisposable
 {
-    public const int ItemUsage = 1, ItemTemp = 2, ItemClock = 4, ItemPower = 8, ItemFan = 16, ItemVram = 32;
+    public const int ItemUsage = 1, ItemTemp = 2, ItemClock = 4, ItemPower = 8, ItemFan = 16, ItemVram = 32,
+        ItemFps = 64, ItemFrametime = 128, ItemCpuUsage = 256, ItemCpuClock = 512, ItemRam = 1024,
+        ItemProcCpu = 2048, ItemProcRam = 4096, ItemApi = 8192;
+
+    public const int ItemCount = 14, AllItems = 0x3FFF;
+    private const int GpuMask = 0x3F, FpsMask = ItemFps | ItemFrametime, SysMask = ItemCpuUsage | ItemCpuClock | ItemRam, ProcMask = ItemProcCpu | ItemProcRam | ItemApi;
     private const int Capacity = 60;
-    private const int SeriesCount = 6;
+
+    public const int LayoutPanel = 0, LayoutList = 1, LayoutLine = 2, LayoutGrid = 3;
+    public const int PresetCustom = 6;
+
+    public sealed record Preset(string NameKey, int Layout, int Columns, int Items);
+
+    public static readonly Preset[] Presets =
+    {
+        new("Preset.Minimal", LayoutLine, 3, ItemFps | ItemFrametime),
+        new("Preset.Gaming", LayoutLine, 3, ItemFps | ItemFrametime | ItemUsage | ItemTemp | ItemCpuUsage | ItemRam),
+        new("Preset.Performance", LayoutPanel, 3, ItemFps | ItemFrametime | ItemUsage | ItemTemp | ItemPower | ItemCpuUsage | ItemRam),
+        new("Preset.Thermals", LayoutList, 3, ItemUsage | ItemTemp | ItemClock | ItemPower | ItemFan),
+        new("Preset.Full", LayoutGrid, 3, AllItems),
+        new("Preset.Process", LayoutList, 3, ItemFps | ItemFrametime | ItemProcCpu | ItemProcRam | ItemApi),
+    };
+
+    private static readonly string[] LongKeys =
+    {
+        "Metric.Usage", "Metric.Temp", "Metric.Clock", "Metric.Power", "Metric.Fan", "Metric.Vram", "Metric.Fps",
+        "Metric.Frametime", "Metric.CpuUsage", "Metric.CpuClock", "Metric.Ram", "Metric.ProcCpu", "Metric.ProcRam", "Metric.Api"
+    };
+
+    private static readonly string[] ShortKeys =
+    {
+        "MetricShort.Usage", "MetricShort.Temp", "MetricShort.Clock", "MetricShort.Power", "MetricShort.Fan", "MetricShort.Vram", "MetricShort.Fps",
+        "MetricShort.Frametime", "MetricShort.CpuUsage", "MetricShort.CpuClock", "MetricShort.Ram", "MetricShort.ProcCpu", "MetricShort.ProcRam", "MetricShort.Api"
+    };
+
+    private static readonly string[] Samples =
+    {
+        "100%", "110 °C", "3000 MHz", "300 W", "5000 RPM", "99.9 GB", "999", "99.9 ms", "100%", "5000 MHz", "99.9 / 128 GB", "100%", "99.9 GB", ""
+    };
 
     private const string ClassName = "RcuMetricsWindow";
     private const uint WS_POPUP = 0x80000000;
     private const uint WS_EX_TOPMOST = 0x8, WS_EX_TRANSPARENT = 0x20, WS_EX_TOOLWINDOW = 0x80, WS_EX_LAYERED = 0x80000, WS_EX_NOACTIVATE = 0x08000000;
-    private const uint WM_DESTROY = 2, WM_PAINT = 0xF, WM_ERASEBKGND = 0x14, WM_NCHITTEST = 0x84;
-    private const uint LWA_ALPHA = 2, SWP_NOSIZE = 1, SWP_NOMOVE = 2, SWP_NOACTIVATE = 0x10, SWP_SHOWWINDOW = 0x40;
+    private const uint WM_DESTROY = 2, WM_PAINT = 0xF, WM_ERASEBKGND = 0x14, WM_NCHITTEST = 0x84, WM_APP = 0x8000;
+    private const uint LWA_ALPHA = 2, SWP_NOSIZE = 1, SWP_NOMOVE = 2, SWP_NOACTIVATE = 0x10, SWP_SHOWWINDOW = 0x40, SWP_NOZORDER = 4;
     private const uint DT_RIGHT = 2, DT_SINGLELINE = 0x20, DT_VCENTER = 4, DT_NOPREFIX = 0x800, DT_END_ELLIPSIS = 0x8000;
     private const uint SRCCOPY = 0x00CC0020;
     private const int SW_SHOWNOACTIVATE = 4;
@@ -32,6 +68,7 @@ public sealed class MetricsOverlayService : IDisposable
 
     [StructLayout(LayoutKind.Sequential)] private struct RECT { public int L, T, R, B; }
     [StructLayout(LayoutKind.Sequential)] private struct POINT { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential)] private struct SIZE { public int W, H; }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct PAINTSTRUCT
@@ -64,6 +101,9 @@ public sealed class MetricsOverlayService : IDisposable
     [DllImport("user32.dll")] private static extern int FrameRect(IntPtr dc, ref RECT r, IntPtr brush);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int DrawTextW(IntPtr dc, string s, int n, ref RECT r, uint format);
     [DllImport("user32.dll")] private static extern bool InvalidateRect(IntPtr h, IntPtr r, bool erase);
+    [DllImport("user32.dll")] private static extern bool PostMessageW(IntPtr h, uint msg, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr h);
+    [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr h, IntPtr dc);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetModuleHandleW(string? name);
     [DllImport("gdi32.dll")] private static extern IntPtr CreateSolidBrush(uint color);
     [DllImport("gdi32.dll")] private static extern IntPtr CreatePen(int style, int width, uint color);
@@ -80,6 +120,7 @@ public sealed class MetricsOverlayService : IDisposable
     [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleBitmap(IntPtr dc, int w, int h);
     [DllImport("gdi32.dll")] private static extern bool BitBlt(IntPtr dst, int x, int y, int w, int h, IntPtr src, int sx, int sy, uint rop);
     [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr dc);
+    [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] private static extern bool GetTextExtentPoint32W(IntPtr dc, string s, int n, out SIZE size);
 
     private static bool _classRegistered;
     private static readonly WndProcDelegate Proc = WindowProc;
@@ -87,19 +128,26 @@ public sealed class MetricsOverlayService : IDisposable
 
     public static MetricsOverlayService Shared { get; } = new();
 
-    private readonly float[][] _data = Enumerable.Range(0, SeriesCount).Select(_ => new float[Capacity]).ToArray();
+    private readonly double[] _val = Enumerable.Repeat(double.NaN, ItemCount).ToArray();
+    private readonly float[][] _series = Enumerable.Range(0, ItemCount).Select(_ => new float[Capacity]).ToArray();
     private readonly object _gate = new();
     private int _count;
     private bool _hasSample;
-    private string[] _last = new string[SeriesCount];
+    private string _ramText = "-";
+    private double _ramTotal = 1;
+    private string _apiText = string.Empty;
     private CancellationTokenSource? _cts;
+    private bool _trackingFps;
+    private bool _auto;
     private IntPtr _hwnd;
-    private int _w, _h, _pad, _titleH, _rowH, _graphH, _gap;
+    private RECT _wa;
+    private int _corner;
+    private int _w, _h, _pad, _titleH, _rowH, _graphH, _gap, _cellW, _cellH, _cols, _lineH;
     private double _scale = 1;
     private IntPtr _fontTitle, _fontLabel, _fontValue;
-    private int _items;
-    private bool _graphs;
+    private int _items, _layout;
     private string _title = string.Empty;
+    private List<int> _order = new();
 
     private static uint Rgb(int r, int g, int b) => (uint)(r | (g << 8) | (b << 16));
     private static uint Of(Color c) => Rgb(c.R, c.G, c.B);
@@ -112,8 +160,22 @@ public sealed class MetricsOverlayService : IDisposable
 
     public void Toggle()
     {
+        _auto = false;
         if (IsShowing) Close();
         else Show();
+    }
+
+    public void ShowAuto()
+    {
+        if (IsShowing) return;
+        _auto = true;
+        Show();
+    }
+
+    public void CloseAuto()
+    {
+        if (_auto && IsShowing) Close();
+        _auto = false;
     }
 
     public void Show()
@@ -123,9 +185,12 @@ public sealed class MetricsOverlayService : IDisposable
         {
             _count = 0;
             _hasSample = false;
-            foreach (var d in _data) Array.Clear(d);
+            foreach (var d in _series) Array.Clear(d);
+            Array.Fill(_val, double.NaN);
+            _apiText = string.Empty;
         }
 
+        SystemMetricsService.Shared.Reset();
         if (!CreateWindow()) return;
         StartSampling();
     }
@@ -133,10 +198,11 @@ public sealed class MetricsOverlayService : IDisposable
     public void Reconfigure()
     {
         if (!IsShowing) return;
+        StopSampling();
         DestroyWindow(_hwnd);
         _hwnd = IntPtr.Zero;
         FreeFonts();
-        CreateWindow();
+        if (CreateWindow()) StartSampling();
     }
 
     public void Close()
@@ -145,6 +211,7 @@ public sealed class MetricsOverlayService : IDisposable
         if (_hwnd != IntPtr.Zero) DestroyWindow(_hwnd);
         _hwnd = IntPtr.Zero;
         FreeFonts();
+        SystemMetricsService.Shared.Reset();
     }
 
     public void Dispose() => Close();
@@ -174,49 +241,116 @@ public sealed class MetricsOverlayService : IDisposable
         _fontTitle = _fontLabel = _fontValue = IntPtr.Zero;
     }
 
-    private static string LabelOf(int bit) => bit switch
+    private int Measure(IntPtr font, string s)
     {
-        ItemUsage => UiHelper.L("Metric.Usage"),
-        ItemTemp => UiHelper.L("Metric.Temp"),
-        ItemClock => UiHelper.L("Metric.Clock"),
-        ItemPower => UiHelper.L("Metric.Power"),
-        ItemFan => UiHelper.L("Metric.Fan"),
-        _ => UiHelper.L("Metric.Vram")
-    };
+        IntPtr dc = GetDC(IntPtr.Zero);
+        try
+        {
+            IntPtr old = SelectObject(dc, font);
+            GetTextExtentPoint32W(dc, s, s.Length, out var sz);
+            SelectObject(dc, old);
+            return sz.W;
+        }
+        finally
+        {
+            ReleaseDC(IntPtr.Zero, dc);
+        }
+    }
+
+    private bool Graphs => _layout == LayoutPanel;
+    private bool HasGraph(int i) => Graphs && i != 13;
+
+    private string Sample(int i) => i == 13 ? (_apiText.Length > 0 ? _apiText : "-") : Samples[i];
+
+    private void ComputeLayout()
+    {
+        _pad = (int)(12 * _scale);
+        _gap = (int)(8 * _scale);
+        _titleH = (int)(26 * _scale);
+        _rowH = (int)((Graphs ? 20 : 22) * _scale);
+        _graphH = (int)(30 * _scale);
+        _lineH = (int)(20 * _scale);
+        _cellH = (int)(38 * _scale);
+
+        int n = _order.Count;
+        switch (_layout)
+        {
+            case LayoutLine:
+            {
+                int w = _pad * 2;
+                int sep = (int)(18 * _scale), inner = (int)(6 * _scale);
+                for (int k = 0; k < n; k++)
+                {
+                    int i = _order[k];
+                    w += Measure(_fontLabel, UiHelper.L(ShortKeys[i])) + inner + Measure(_fontValue, Sample(i));
+                    if (k < n - 1) w += sep;
+                }
+
+                _w = w;
+                _h = (int)(6 * _scale) * 2 + _lineH;
+                break;
+            }
+            case LayoutGrid:
+            {
+                _cols = Math.Clamp(App.Settings.Current.MetricsColumns, 2, 4);
+                int cw = 0;
+                foreach (int i in _order) cw = Math.Max(cw, Math.Max(Measure(_fontLabel, UiHelper.L(ShortKeys[i])), Measure(_fontValue, Sample(i))));
+                _cellW = cw;
+                int cols = Math.Min(_cols, Math.Max(1, n));
+                int rows = (n + cols - 1) / cols;
+                int gx = (int)(18 * _scale), gy = (int)(6 * _scale);
+                _w = _pad * 2 + cols * cw + (cols - 1) * gx;
+                _h = (int)(6 * _scale) * 2 + rows * _cellH + (rows - 1) * gy;
+                break;
+            }
+            default:
+            {
+                _w = (int)(250 * _scale);
+                int rows = 0;
+                foreach (int i in _order) rows += _rowH + (HasGraph(i) ? _graphH : 0);
+                _h = _pad * 2 + _titleH + rows + Math.Max(0, n - 1) * (Graphs ? _gap : (int)(2 * _scale));
+                break;
+            }
+        }
+    }
+
+    private void ComputePos(out int x, out int y)
+    {
+        int m = (int)(24 * _scale);
+        x = _wa.L + m;
+        y = _wa.T + m;
+        if (_wa.R > _wa.L)
+        {
+            x = _corner switch { 1 or 3 => _wa.R - _w - m, 4 => _wa.L + (_wa.R - _wa.L - _w) / 2, _ => _wa.L + m };
+            y = _corner switch { 2 or 3 => _wa.B - _h - m, _ => _wa.T + m };
+        }
+    }
+
+    private int Radius() => Math.Min((int)(14 * _scale), _h / 2);
 
     private bool CreateWindow()
     {
         var s = App.Settings.Current;
-        _items = s.MetricsItems & 0x3F;
-        _graphs = s.MetricsGraphs;
-        if (_items == 0) _items = ItemUsage | ItemTemp;
+        _items = s.MetricsItems & AllItems;
+        if (_items == 0) _items = ItemFps | ItemUsage;
+        _layout = Math.Clamp(s.MetricsLayout, 0, 3);
+        _corner = s.MetricsCorner;
         _title = App.Hardware.CurrentGpu.Name;
         _scale = Math.Max(1.0, GetDpiForSystem() / 96.0);
+        _order = Enumerable.Range(0, ItemCount).Where(i => (_items & (1 << i)) != 0).ToList();
 
         FreeFonts();
         _fontTitle = MakeFont(13, 700);
-        _fontLabel = MakeFont(12, 400);
+        _fontLabel = MakeFont(_layout is LayoutLine or LayoutGrid ? 11 : 12, 400);
         _fontValue = MakeFont(13, 600);
-        _pad = (int)(12 * _scale);
-        _titleH = (int)(26 * _scale);
-        _rowH = (int)(20 * _scale);
-        _graphH = _graphs ? (int)(30 * _scale) : 0;
-        _gap = (int)(8 * _scale);
-        _w = (int)(250 * _scale);
-        int n = Enumerable.Range(0, SeriesCount).Count(i => (_items & (1 << i)) != 0);
-        _h = _pad * 2 + _titleH + n * (_rowH + _graphH + _gap) - _gap;
+        ComputeLayout();
 
         EnsureClass();
         IntPtr mon = MonitorFromWindow(GetForegroundWindow(), 2);
         var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
-        int x = 24, y = 24, m = (int)(24 * _scale);
-        if (GetMonitorInfoW(mon, ref mi))
-        {
-            var wa = mi.rcWork;
-            int corner = s.MetricsCorner;
-            x = corner switch { 1 or 3 => wa.R - _w - m, 4 => wa.L + (wa.R - wa.L - _w) / 2, _ => wa.L + m };
-            y = corner switch { 2 or 3 => wa.B - _h - m, _ => wa.T + m };
-        }
+        _wa = default;
+        if (GetMonitorInfoW(mon, ref mi)) _wa = mi.rcWork;
+        ComputePos(out int x, out int y);
 
         _hwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_LAYERED | WS_EX_NOACTIVATE,
             ClassName, string.Empty, WS_POPUP, x, y, _w, _h, IntPtr.Zero, IntPtr.Zero, GetModuleHandleW(null), IntPtr.Zero);
@@ -224,10 +358,20 @@ public sealed class MetricsOverlayService : IDisposable
 
         _current = this;
         SetLayeredWindowAttributes(_hwnd, 0, 235, LWA_ALPHA);
-        SetWindowRgn(_hwnd, CreateRoundRectRgn(0, 0, _w + 1, _h + 1, (int)(14 * _scale), (int)(14 * _scale)), true);
+        SetWindowRgn(_hwnd, CreateRoundRectRgn(0, 0, _w + 1, _h + 1, Radius(), Radius()), true);
         ShowWindow(_hwnd, SW_SHOWNOACTIVATE);
         SetWindowPos(_hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
         return true;
+    }
+
+    private void Relayout()
+    {
+        if (_hwnd == IntPtr.Zero) return;
+        ComputeLayout();
+        ComputePos(out int x, out int y);
+        SetWindowPos(_hwnd, HWND_TOPMOST, x, y, _w, _h, SWP_NOACTIVATE);
+        SetWindowRgn(_hwnd, CreateRoundRectRgn(0, 0, _w + 1, _h + 1, Radius(), Radius()), true);
+        InvalidateRect(_hwnd, IntPtr.Zero, false);
     }
 
     private void StartSampling()
@@ -235,7 +379,15 @@ public sealed class MetricsOverlayService : IDisposable
         StopSampling();
         _cts = new CancellationTokenSource();
         var token = _cts.Token;
+        int items = _items;
         int interval = Math.Clamp(App.Settings.Current.SensorIntervalMs, 500, 2000);
+        bool needFps = (items & FpsMask) != 0;
+        if (needFps)
+        {
+            App.Hardware.SetFpsTracking(true);
+            _trackingFps = true;
+        }
+
         _ = Task.Run(async () =>
         {
             using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(interval));
@@ -243,10 +395,79 @@ public sealed class MetricsOverlayService : IDisposable
             {
                 do
                 {
-                    var snap = App.Hardware.ReadMetrics();
-                    if (snap.Valid) Add(snap);
+                    var v = new double[ItemCount];
+                    Array.Fill(v, double.NaN);
+                    string ram = "-", api = string.Empty;
+                    double ramTotal = 1;
+
+                    if ((items & GpuMask) != 0)
+                    {
+                        var g = App.Hardware.ReadMetrics();
+                        if (g.Valid)
+                        {
+                            if (g.GpuUsage.HasValue) v[0] = g.GpuUsage.Value;
+                            var temp = g.TempHotspotC ?? g.TempEdgeC;
+                            if (temp.HasValue) v[1] = temp.Value;
+                            if (g.GpuClockMhz.HasValue) v[2] = g.GpuClockMhz.Value;
+                            var pw = g.BoardPowerW ?? g.PowerW;
+                            if (pw.HasValue) v[3] = pw.Value;
+                            if (g.FanRpm.HasValue) v[4] = g.FanRpm.Value;
+                            if (g.VramUsedMb.HasValue) v[5] = g.VramUsedMb.Value;
+                        }
+                    }
+
+                    if (needFps)
+                    {
+                        int? fps = App.Hardware.ReadFps();
+                        if (fps.HasValue)
+                        {
+                            v[6] = fps.Value;
+                            if (fps.Value > 0) v[7] = 1000.0 / fps.Value;
+                        }
+                    }
+
+                    if ((items & (SysMask | ProcMask)) != 0)
+                    {
+                        var sys = SystemMetricsService.Shared.Sample((items & ProcMask) != 0, (items & ItemCpuClock) != 0);
+                        if (sys.CpuUsage.HasValue) v[8] = sys.CpuUsage.Value;
+                        if (sys.CpuClockMhz.HasValue) v[9] = sys.CpuClockMhz.Value;
+                        if (sys.RamTotalGb > 0)
+                        {
+                            v[10] = sys.RamUsedGb;
+                            ramTotal = sys.RamTotalGb;
+                            ram = $"{sys.RamUsedGb:0.0} / {sys.RamTotalGb:0} GB";
+                        }
+
+                        if (sys.ProcCpu.HasValue) v[11] = sys.ProcCpu.Value;
+                        if (sys.ProcRamMb.HasValue) v[12] = sys.ProcRamMb.Value;
+                        api = sys.Api;
+                    }
+
+                    bool apiChanged;
+                    lock (_gate)
+                    {
+                        for (int i = 0; i < ItemCount; i++)
+                        {
+                            var d = _series[i];
+                            Array.Copy(d, 1, d, 0, Capacity - 1);
+                            d[Capacity - 1] = double.IsNaN(v[i]) ? 0 : (float)v[i];
+                            _val[i] = v[i];
+                        }
+
+                        if (_count < Capacity) _count++;
+                        _ramText = ram;
+                        _ramTotal = ramTotal;
+                        apiChanged = (items & ItemApi) != 0 && api != _apiText;
+                        _apiText = api;
+                        _hasSample = true;
+                    }
+
                     IntPtr h = _hwnd;
-                    if (h != IntPtr.Zero) InvalidateRect(h, IntPtr.Zero, false);
+                    if (h != IntPtr.Zero)
+                    {
+                        if (apiChanged && _layout is LayoutLine or LayoutGrid) PostMessageW(h, WM_APP, IntPtr.Zero, IntPtr.Zero);
+                        else InvalidateRect(h, IntPtr.Zero, false);
+                    }
                 }
                 while (await timer.WaitForNextTickAsync(token));
             }
@@ -272,54 +493,48 @@ public sealed class MetricsOverlayService : IDisposable
         }
 
         _cts = null;
-    }
-
-    private void Add(Models.MetricsSnapshot s)
-    {
-        float[] v =
+        if (_trackingFps)
         {
-            (float)(s.GpuUsage ?? 0),
-            (float)(s.TempHotspotC ?? s.TempEdgeC ?? 0),
-            s.GpuClockMhz ?? 0,
-            (float)(s.BoardPowerW ?? s.PowerW ?? 0),
-            s.FanRpm ?? 0,
-            s.VramUsedMb ?? 0
-        };
-        string[] t =
-        {
-            s.GpuUsage.HasValue ? $"{s.GpuUsage.Value:0}%" : "-",
-            (s.TempHotspotC ?? s.TempEdgeC).HasValue ? $"{(s.TempHotspotC ?? s.TempEdgeC)!.Value:0} °C" : "-",
-            s.GpuClockMhz.HasValue ? $"{s.GpuClockMhz.Value} MHz" : "-",
-            (s.BoardPowerW ?? s.PowerW).HasValue ? $"{(s.BoardPowerW ?? s.PowerW)!.Value:0} W" : "-",
-            s.FanRpm.HasValue ? $"{s.FanRpm.Value} RPM" : "-",
-            s.VramUsedMb.HasValue ? $"{s.VramUsedMb.Value} MB" : "-"
-        };
-        lock (_gate)
-        {
-            for (int i = 0; i < SeriesCount; i++)
-            {
-                var d = _data[i];
-                Array.Copy(d, 1, d, 0, Capacity - 1);
-                d[Capacity - 1] = v[i];
-            }
-
-            if (_count < Capacity) _count++;
-            _last = t;
-            _hasSample = true;
+            App.Hardware.SetFpsTracking(false);
+            _trackingFps = false;
         }
     }
 
-    private static (double Min, double Max) RangeOf(int series, float[] d, int count)
+    private static string Mem(double mb) => mb >= 1024 ? $"{mb / 1024:0.0} GB" : $"{mb:0} MB";
+
+    private string Fmt(int i, double v, string ram, string api)
+    {
+        if (i == 13) return api.Length > 0 ? api : "-";
+        if (i == 10) return ram;
+        if (double.IsNaN(v)) return "-";
+        return i switch
+        {
+            0 or 8 or 11 => $"{v:0}%",
+            1 => $"{v:0} °C",
+            2 or 9 => $"{v:0} MHz",
+            3 => $"{v:0} W",
+            4 => $"{v:0} RPM",
+            5 or 12 => Mem(v),
+            6 => $"{v:0}",
+            7 => $"{v:0.0} ms",
+            _ => "-"
+        };
+    }
+
+    private static (double Min, double Max) RangeOf(int i, float[] d, int count, double ramTotal)
     {
         float max = 0;
-        for (int i = Capacity - count; i < Capacity; i++) max = Math.Max(max, d[i]);
-        return series switch
+        for (int k = Capacity - count; k < Capacity; k++) max = Math.Max(max, d[k]);
+        return i switch
         {
-            0 => (0, 100),
+            0 or 8 or 11 => (0, 100),
             1 => (0, Math.Max(100, max * 1.05)),
-            2 => (0, Math.Max(500, max * 1.1)),
+            2 or 9 => (0, Math.Max(500, max * 1.1)),
             3 => (0, Math.Max(50, max * 1.1)),
             4 => (0, Math.Max(1000, max * 1.1)),
+            6 => (0, Math.Max(60, max * 1.1)),
+            7 => (0, Math.Max(33, max * 1.1)),
+            10 => (0, Math.Max(1, ramTotal)),
             _ => (0, Math.Max(1024, max * 1.1))
         };
     }
@@ -342,6 +557,20 @@ public sealed class MetricsOverlayService : IDisposable
         }
     }
 
+    private static void Fill(IntPtr dc, RECT r, uint color)
+    {
+        IntPtr b = CreateSolidBrush(color);
+        FillRect(dc, ref r, b);
+        DeleteObject(b);
+    }
+
+    private void Text(IntPtr dc, IntPtr font, uint color, string s, RECT r, uint flags)
+    {
+        SelectObject(dc, font);
+        SetTextColor(dc, color);
+        DrawTextW(dc, s, -1, ref r, flags | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+    }
+
     private void Draw(IntPtr dc)
     {
         var c = ThemeService.Colors;
@@ -349,102 +578,129 @@ public sealed class MetricsOverlayService : IDisposable
         uint graphBg = Of(Mix(c.Surface, c.Window, 0.6));
         uint fillC = Of(Mix(c.Surface, c.AccentText, 0.32));
 
-        var all = new RECT { L = 0, T = 0, R = _w, B = _h };
-        IntPtr bg = CreateSolidBrush(bgC);
-        FillRect(dc, ref all, bg);
-        DeleteObject(bg);
-
-        var bar = new RECT { L = 0, T = 0, R = _w, B = Math.Max(2, (int)(3 * _scale)) };
-        IntPtr ab = CreateSolidBrush(accC);
-        FillRect(dc, ref bar, ab);
-        DeleteObject(ab);
-
+        Fill(dc, new RECT { L = 0, T = 0, R = _w, B = _h }, bgC);
+        Fill(dc, new RECT { L = 0, T = 0, R = _w, B = Math.Max(2, (int)(3 * _scale)) }, accC);
         SetBkMode(dc, 1);
-        IntPtr oldFont = SelectObject(dc, _fontTitle);
-        SetTextColor(dc, textC);
-        var tr = new RECT { L = _pad, T = _pad - (int)(2 * _scale), R = _w - _pad, B = _pad + _titleH - (int)(2 * _scale) };
-        DrawTextW(dc, _title, -1, ref tr, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
+        IntPtr oldFont = SelectObject(dc, _fontLabel);
 
-        float[][] snap;
-        string[] last;
+        double[] val;
+        float[][] ser;
         int count;
         bool has;
+        string ram, api;
+        double ramTotal;
         lock (_gate)
         {
-            snap = _data.Select(d => (float[])d.Clone()).ToArray();
-            last = (string[])_last.Clone();
+            val = (double[])_val.Clone();
+            ser = _series.Select(d => (float[])d.Clone()).ToArray();
             count = _count;
             has = _hasSample;
+            ram = _ramText;
+            api = _apiText;
+            ramTotal = _ramTotal;
         }
 
-        int y = _pad + _titleH;
-        for (int i = 0; i < SeriesCount; i++)
+        string F(int i) => has ? Fmt(i, val[i], ram, api) : "-";
+
+        if (_layout == LayoutLine)
         {
-            if ((_items & (1 << i)) == 0) continue;
-
-            SelectObject(dc, _fontLabel);
-            SetTextColor(dc, mutedC);
-            var lr = new RECT { L = _pad, T = y, R = _w / 2, B = y + _rowH };
-            DrawTextW(dc, LabelOf(1 << i), -1, ref lr, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
-
-            SelectObject(dc, _fontValue);
-            SetTextColor(dc, textC);
-            var vr = new RECT { L = _w / 2, T = y, R = _w - _pad, B = y + _rowH };
-            DrawTextW(dc, has ? last[i] : "-", -1, ref vr, DT_RIGHT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
-
-            if (_graphs)
+            int x = _pad;
+            int top = (_h - _lineH) / 2;
+            int inner = (int)(6 * _scale), sep = (int)(18 * _scale);
+            for (int k = 0; k < _order.Count; k++)
             {
-                int gx = _pad, gy = y + _rowH, gw = _w - _pad * 2, gh = _graphH;
-                var box = new RECT { L = gx, T = gy, R = gx + gw, B = gy + gh };
-                IntPtr gb = CreateSolidBrush(graphBg);
-                FillRect(dc, ref box, gb);
-                DeleteObject(gb);
-
-                IntPtr gridPen = CreatePen(0, 1, gridC);
-                IntPtr oldPen = SelectObject(dc, gridPen);
-                Polyline(dc, new[] { new POINT { X = gx, Y = gy + gh / 2 }, new POINT { X = gx + gw, Y = gy + gh / 2 } }, 2);
-                SelectObject(dc, oldPen);
-                DeleteObject(gridPen);
-
-                if (count >= 2)
+                int i = _order[k];
+                string label = UiHelper.L(ShortKeys[i]);
+                int lw = Measure(_fontLabel, label), vw = Measure(_fontValue, Sample(i));
+                Text(dc, _fontLabel, mutedC, label, new RECT { L = x, T = top, R = x + lw + 2, B = top + _lineH }, DT_VCENTER);
+                x += lw + inner;
+                Text(dc, _fontValue, i == 6 ? accC : textC, F(i), new RECT { L = x, T = top, R = x + vw + 2, B = top + _lineH }, DT_VCENTER);
+                x += vw;
+                if (k < _order.Count - 1)
                 {
-                    var (mn, mx) = RangeOf(i, snap[i], count);
-                    var pts = new POINT[count];
-                    for (int k = 0; k < count; k++)
+                    int sx = x + sep / 2;
+                    Fill(dc, new RECT { L = sx, T = top + (int)(3 * _scale), R = sx + 1, B = top + _lineH - (int)(3 * _scale) }, gridC);
+                    x += sep;
+                }
+            }
+        }
+        else if (_layout == LayoutGrid)
+        {
+            int cols = Math.Min(_cols, Math.Max(1, _order.Count));
+            int gx = (int)(18 * _scale), gy = (int)(6 * _scale);
+            int baseY = (int)(6 * _scale);
+            for (int k = 0; k < _order.Count; k++)
+            {
+                int i = _order[k];
+                int col = k % cols, row = k / cols;
+                int x = _pad + col * (_cellW + gx);
+                int y = baseY + row * (_cellH + gy);
+                Text(dc, _fontLabel, mutedC, UiHelper.L(ShortKeys[i]), new RECT { L = x, T = y, R = x + _cellW, B = y + _cellH / 2 }, DT_VCENTER);
+                Text(dc, _fontValue, i == 6 ? accC : textC, F(i), new RECT { L = x, T = y + _cellH / 2 - (int)(2 * _scale), R = x + _cellW, B = y + _cellH - (int)(2 * _scale) }, DT_VCENTER);
+            }
+        }
+        else
+        {
+            Text(dc, _fontTitle, textC, _title, new RECT { L = _pad, T = _pad - (int)(2 * _scale), R = _w - _pad, B = _pad + _titleH - (int)(2 * _scale) }, DT_VCENTER);
+            int y = _pad + _titleH;
+            int rowGap = Graphs ? _gap : (int)(2 * _scale);
+            foreach (int i in _order)
+            {
+                Text(dc, _fontLabel, mutedC, UiHelper.L(LongKeys[i]), new RECT { L = _pad, T = y, R = _w * 11 / 20, B = y + _rowH }, DT_VCENTER);
+                Text(dc, _fontValue, i == 6 ? accC : textC, F(i), new RECT { L = _w * 9 / 20, T = y, R = _w - _pad, B = y + _rowH }, DT_RIGHT | DT_VCENTER);
+
+                if (HasGraph(i))
+                {
+                    int gx = _pad, gy = y + _rowH, gw = _w - _pad * 2, gh = _graphH;
+                    var box = new RECT { L = gx, T = gy, R = gx + gw, B = gy + gh };
+                    Fill(dc, box, graphBg);
+
+                    IntPtr gridPen = CreatePen(0, 1, gridC);
+                    IntPtr oldPen = SelectObject(dc, gridPen);
+                    Polyline(dc, new[] { new POINT { X = gx, Y = gy + gh / 2 }, new POINT { X = gx + gw, Y = gy + gh / 2 } }, 2);
+                    SelectObject(dc, oldPen);
+                    DeleteObject(gridPen);
+
+                    if (count >= 2)
                     {
-                        int idx = Capacity - count + k;
-                        double px = gx + (double)(Capacity - count + k) / (Capacity - 1) * (gw - 1);
-                        double t = Math.Clamp((snap[i][idx] - mn) / (mx - mn), 0, 1);
-                        pts[k] = new POINT { X = (int)Math.Round(px), Y = gy + gh - 1 - (int)Math.Round(t * (gh - 3)) };
+                        var (mn, mx) = RangeOf(i, ser[i], count, ramTotal);
+                        var pts = new POINT[count];
+                        for (int k = 0; k < count; k++)
+                        {
+                            int idx = Capacity - count + k;
+                            double px = gx + (double)idx / (Capacity - 1) * (gw - 1);
+                            double t = Math.Clamp((ser[i][idx] - mn) / (mx - mn), 0, 1);
+                            pts[k] = new POINT { X = (int)Math.Round(px), Y = gy + gh - 1 - (int)Math.Round(t * (gh - 3)) };
+                        }
+
+                        var poly = new POINT[count + 2];
+                        Array.Copy(pts, poly, count);
+                        poly[count] = new POINT { X = pts[count - 1].X, Y = gy + gh - 1 };
+                        poly[count + 1] = new POINT { X = pts[0].X, Y = gy + gh - 1 };
+
+                        IntPtr fb = CreateSolidBrush(fillC);
+                        IntPtr oldB = SelectObject(dc, fb);
+                        IntPtr oldP = SelectObject(dc, GetStockObject(8));
+                        Polygon(dc, poly, poly.Length);
+                        SelectObject(dc, oldP);
+                        SelectObject(dc, oldB);
+                        DeleteObject(fb);
+
+                        IntPtr lp = CreatePen(0, Math.Max(1, (int)Math.Round(1.5 * _scale)), accC);
+                        IntPtr oldLp = SelectObject(dc, lp);
+                        Polyline(dc, pts, count);
+                        SelectObject(dc, oldLp);
+                        DeleteObject(lp);
                     }
 
-                    var poly = new POINT[count + 2];
-                    Array.Copy(pts, poly, count);
-                    poly[count] = new POINT { X = pts[count - 1].X, Y = gy + gh - 1 };
-                    poly[count + 1] = new POINT { X = pts[0].X, Y = gy + gh - 1 };
-
-                    IntPtr fb = CreateSolidBrush(fillC);
-                    IntPtr oldB = SelectObject(dc, fb);
-                    IntPtr nullPen = GetStockObject(8);
-                    IntPtr oldP = SelectObject(dc, nullPen);
-                    Polygon(dc, poly, poly.Length);
-                    SelectObject(dc, oldP);
-                    SelectObject(dc, oldB);
-                    DeleteObject(fb);
-
-                    IntPtr lp = CreatePen(0, Math.Max(1, (int)Math.Round(1.5 * _scale)), accC);
-                    IntPtr oldLp = SelectObject(dc, lp);
-                    Polyline(dc, pts, count);
-                    SelectObject(dc, oldLp);
-                    DeleteObject(lp);
+                    IntPtr fr = CreateSolidBrush(frameC);
+                    FrameRect(dc, ref box, fr);
+                    DeleteObject(fr);
+                    y += _graphH;
                 }
 
-                IntPtr fr = CreateSolidBrush(frameC);
-                FrameRect(dc, ref box, fr);
-                DeleteObject(fr);
+                y += _rowH + rowGap;
             }
-
-            y += _rowH + _graphH + _gap;
         }
 
         SelectObject(dc, oldFont);
@@ -462,6 +718,9 @@ public sealed class MetricsOverlayService : IDisposable
                 EndPaint(h, ref ps);
                 return IntPtr.Zero;
             }
+            case WM_APP:
+                _current?.Relayout();
+                return IntPtr.Zero;
             case WM_ERASEBKGND:
                 return new IntPtr(1);
             case WM_NCHITTEST:

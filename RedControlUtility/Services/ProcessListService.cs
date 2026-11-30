@@ -103,7 +103,69 @@ public static class ProcessListService
         return map;
     }
 
-    public static List<(uint Pid, uint Parent, string Name)> Snapshot()
+    [DllImport("ntdll.dll")]
+    private static extern int NtQuerySystemInformation(int infoClass, IntPtr buffer, int length, out int returned);
+
+    private static readonly object SnapLock = new();
+    private static IntPtr _snapBuf;
+    private static int _snapLen = 262144;
+
+    public static void ReleaseBuffer()
+    {
+        lock (SnapLock)
+        {
+            if (_snapBuf != IntPtr.Zero) Marshal.FreeHGlobal(_snapBuf);
+            _snapBuf = IntPtr.Zero;
+            _snapLen = 262144;
+        }
+    }
+
+    public static unsafe List<(uint Pid, uint Parent, string Name)> Snapshot()
+    {
+        lock (SnapLock)
+        {
+            if (_snapBuf == IntPtr.Zero) _snapBuf = Marshal.AllocHGlobal(_snapLen);
+            int status;
+            for (int attempt = 0; ; attempt++)
+            {
+                status = NtQuerySystemInformation(5, _snapBuf, _snapLen, out int need);
+                if ((status == unchecked((int)0xC0000004) || status == unchecked((int)0xC0000023)) && attempt < 6)
+                {
+                    _snapLen = Math.Max(_snapLen * 2, need + 65536);
+                    _snapBuf = Marshal.ReAllocHGlobal(_snapBuf, (IntPtr)_snapLen);
+                    continue;
+                }
+
+                break;
+            }
+
+            if (status < 0) return SnapshotFallback();
+
+            var list = new List<(uint, uint, string)>(256);
+            byte* p = (byte*)_snapBuf;
+            for (int guard = 0; guard < 8192; guard++)
+            {
+                uint next = *(uint*)p;
+                ushort len = *(ushort*)(p + 56);
+                char* name = *(char**)(p + 64);
+                nuint pid = *(nuint*)(p + 80);
+                nuint ppid = *(nuint*)(p + 88);
+                if (pid != 0)
+                {
+                    string n = len > 0 && name != null ? new string(name, 0, len / 2) : string.Empty;
+                    if (n.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) n = n.Substring(0, n.Length - 4);
+                    list.Add(((uint)pid, (uint)ppid, n));
+                }
+
+                if (next == 0) break;
+                p += next;
+            }
+
+            return list;
+        }
+    }
+
+    private static List<(uint Pid, uint Parent, string Name)> SnapshotFallback()
     {
         var list = new List<(uint, uint, string)>(256);
         var parents = ParentMap();

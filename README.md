@@ -2,7 +2,7 @@
 
 A small, open-source control panel for AMD Radeon graphics cards on Windows. Unofficial community project, not affiliated with AMD.
 
-![version](https://img.shields.io/badge/version-0.3.0-blue)
+![version](https://img.shields.io/badge/version-0.3.1-blue)
 
 ## What is RCU?
 
@@ -16,7 +16,7 @@ RCU replaces AMD Software (Adrenalin) for everyday use. Install only the AMD gra
 
 It works with Radeon cards from Polaris (RX 400/500) to RDNA 4, uses very little memory and CPU, and does not need AMD Software to be installed or running.
 
-> **Status:** version 0.3.0, early release. Not every driver and GPU combination behaves the same. If an option does not respond, **Settings → Diagnostics** shows exactly what the driver answered. See [Troubleshooting](#troubleshooting).
+> **Status:** version 0.3.1, early release. Not every driver and GPU combination behaves the same. If an option does not respond, **Settings → Diagnostics** shows exactly what the driver answered. See [Troubleshooting](#troubleshooting).
 
 ## Install
 
@@ -88,9 +88,13 @@ Per-monitor options: FreeSync, Virtual Super Resolution, GPU scaling, integer sc
 
 Save the current driver state as a profile, apply it, export it to a JSON file, or import one. The current profile is saved automatically.
 
+### Overlays page
+
+Profile overlay, metrics overlay (presets, layouts, metrics, open when a game starts) and their global shortcuts.
+
 ### Settings
 
-Language (Brazilian Portuguese, English, Spanish, Simplified Chinese), apply mode, advanced mode, confirmation before tuning, live undervolt, auto revert, game profiles, overlay, start with Windows, start minimized, minimize to tray, backend, GPU selection, sensor interval, shader cache cleanup, update check and diagnostics.
+Language (Brazilian Portuguese, English, Spanish, Simplified Chinese), apply mode, advanced mode, confirmation before tuning, live undervolt, auto revert, per-app profiles, start with Windows, start minimized, minimize to tray, backend, GPU selection, sensor interval, shader cache cleanup, update check and diagnostics.
 
 Apply mode: *Instant* sends each change as you make it, *Manual* waits for the Apply button. Fine tuning always uses Apply.
 
@@ -112,17 +116,40 @@ If the video driver stops responding and recovers while an undervolt or overcloc
 
 ## Simple and Advanced mode
 
-RCU starts in Simple mode: Dashboard, Apps, Tuning and Settings. Advanced mode also shows Display and Profiles, image quality options, VRAM tuning, the fan curve and the voltage state editor. Advanced fields stay in place and are dimmed, so the window never jumps around.
+RCU starts in Simple mode: Dashboard, Apps, Overlays, Tuning and Settings. Advanced mode also shows Display and Profiles, image quality options, VRAM tuning, the fan curve and the voltage state editor. Advanced fields stay in place and are dimmed, so the window never jumps around.
 
 ## Overlays
 
-RCU has two overlays. Both are drawn on top of the game, never take focus, let clicks through and use the colors of the theme you picked. Games in exclusive fullscreen may hide them.
+RCU has two overlays. Both are drawn on top of the game as a separate window. They never take focus, let clicks through and use the colors of the theme you picked. Games in exclusive fullscreen may hide them. RCU does not inject code into games or hook their graphics calls, and the overlay never reads a game's memory.
 
-**Profile overlay.** When a game with a profile starts, a small overlay shows in the corner of its screen listing what the profile turned on or off. It disappears by itself (3 seconds by default). Configure it in Settings.
+**Profile overlay.** When a game with a profile starts, a small overlay shows in the corner of its screen listing what the profile turned on or off. It disappears by itself (3 seconds by default). Configure it in the Overlays page.
 
-**Live metrics overlay.** A small panel with GPU usage, temperature, clock, power, fan speed and VRAM used. Each value has a graph of the last minute under it. In Settings you choose the corner, which metrics to show and whether to draw the graphs. The sensors are only read while the panel is visible, so it costs nothing when hidden.
+**Live metrics overlay.** A modular panel you build from the metrics you care about. Everything is off until you turn it on, and the sensors are only read while the panel is visible, so it costs nothing when hidden.
 
-**Global shortcuts.** Each overlay has its own optional shortcut in Settings. Click the shortcut button and press the keys you want: one, two or three keys all work. The suggestions menu lists a few common reference shortcuts and some extra ones. The defaults are Ctrl+Shift+O for the metrics overlay and Alt+R for the profile overlay. Press the shortcut once to show an overlay and again to hide it, from anywhere, even inside a game. Both are off by default. If another program already uses the combination, Settings tells you so you can pick another.
+| Group | Metrics |
+|---|---|
+| GPU | usage, temperature, clock, power, fan speed, VRAM used |
+| Game | FPS, frametime, game process CPU, game process RAM, graphics API |
+| System | CPU usage, CPU clock, RAM used |
+
+**Layouts.** Pick how the overlay looks. All of them follow the active theme.
+
+- *Panel with graphs*: one row per metric with a graph of the last minute under it.
+- *List*: the same rows without graphs.
+- *Single line*: a thin strip in one row, similar to the one Steam shows.
+- *Grid*: rows and columns of small cells, with 2 to 4 columns.
+
+**Presets.** Minimal, Gaming, Performance, Thermals, Full grid and Game process apply a layout and a set of metrics in one click. Change anything and the preset becomes Custom. You also choose the corner of the screen.
+
+**Open when a game starts.** An option shows the metrics overlay when a game with a profile starts and hides it when the game closes. The shortcut still works at any time.
+
+**FPS and frametime.** The FPS value comes from the AMD driver, so nothing is injected into the game. It is a once per second reading: frametime is shown as the average (1000 divided by FPS), not per frame, and 1% lows are not available. It needs a driver that reports FPS, so on older GPUs that use the legacy backend (such as Polaris) it shows a dash.
+
+**CPU, RAM and game process.** CPU metrics are deliberately basic and need no driver: total usage, an approximate clock reported by Windows (it can sit below the real boost clock on Ryzen), and RAM in use. The game process is the window you are playing in, and its CPU and RAM use are read with a limited query that does not touch the game's memory.
+
+**Graphics API.** RCU shows the graphics API the game uses (Vulkan, DX12, DX11, DX9 or OpenGL). It reads the libraries the game executable links to, so it is a hint and not a measurement: a game can list an API it supports but is not using, and games that load their graphics library at run time may show a dash.
+
+**Global shortcuts.** Each overlay has its own optional shortcut in the Overlays page. Click the shortcut button and press the keys you want: one, two or three keys all work. The suggestions menu lists a few common reference shortcuts and some extra ones. The defaults are Ctrl+Shift+O for the metrics overlay and Alt+R for the profile overlay. Press the shortcut once to show an overlay and again to hide it, from anywhere, even inside a game. Both are off by default. If another program already uses the combination, the Overlays page tells you so you can pick another.
 
 ## Interactive charts
 
@@ -178,8 +205,9 @@ FSR upgrade needs RDNA 2 or newer (RX 6000 and up). On older cards the option is
 ## Memory and CPU use
 
 - Sensors only run while the Dashboard is open.
-- When minimized to the tray, the sensors stop, the current page is released and the app trims its memory now and every few minutes.
-- Background checks (settings drift, game detection) are light and skip work when nothing changed.
+- When minimized to the tray, the sensors stop, the current page is released and the app trims its memory right away. After that it runs a light cleanup every minute and a full one every five minutes, so memory does not pile up while the app sits in the tray.
+- Background checks (settings drift, game detection) are light and skip work when nothing changed. Game detection reads the process list with a single native call and almost no memory churn, so the app's memory stays flat while it sits in the tray.
+- The overlay samples only while it is on screen.
 - A Debug build with the debugger attached uses 2 to 3 times more memory. Measure a Release build started outside Visual Studio.
 - `--apply` and `--launch` never create a window.
 
@@ -266,7 +294,7 @@ RedControlUtility/
     Adlx/            ADLX interop (vtable calls), sessions for 3D, display and tuning
     Adl/             ADL fallbacks (Overdrive N, GPU scaling, FSR override, sensors)
     *.cs             profiles, sensors, overlay, tray, updates, stability watchdog
-  Views/             WinUI pages (Dashboard, Display, Apps, Tuning, Profiles, Settings)
+  Views/             WinUI pages (Dashboard, Display, Apps, Overlay, Tuning, Profiles, Settings)
   Controls/          interactive charts and layout helpers
   locales/           pt-BR.json, en-US.json, es-ES.json, zh-CN.json
   native/            optional RedAdlxHelper.dll

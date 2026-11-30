@@ -240,6 +240,16 @@ public sealed class HardwareService : IDisposable
         }
     }
 
+    public int? ReadFps()
+    {
+        lock (_tuningLock) return _session?.ReadFps();
+    }
+
+    public void SetFpsTracking(bool on)
+    {
+        lock (_tuningLock) _session?.SetFpsTracking(on);
+    }
+
     private static ApplyReport Unavailable(string feature)
     {
         var r = new ApplyReport();
