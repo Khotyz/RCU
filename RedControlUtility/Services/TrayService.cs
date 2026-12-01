@@ -2,6 +2,13 @@ using System.Runtime.InteropServices;
 
 namespace RedControlUtility.Services;
 
+public enum TrayState
+{
+    Factory,
+    TuningApplied,
+    GameProfileActive
+}
+
 public sealed class TrayService : IDisposable
 {
     private const int WM_TRAY = 0x8001;
@@ -50,6 +57,7 @@ public sealed class TrayService : IDisposable
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr LoadImageW(IntPtr hInst, string name, uint type, int cx, int cy, uint flags);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern uint RegisterWindowMessageW(string name);
+    [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr ExtractIconW(IntPtr hInst, string file, uint index);
 
     private const uint WM_SIZE = 0x0005;
@@ -61,7 +69,9 @@ public sealed class TrayService : IDisposable
         IntPtr h = IntPtr.Zero;
         if (System.IO.File.Exists(icoPath))
         {
-            h = LoadImageW(IntPtr.Zero, icoPath, 1, 32, 32, 0x10);
+            int size = GetSystemMetrics(49);
+            if (size <= 0) size = 32;
+            h = LoadImageW(IntPtr.Zero, icoPath, 1, size, size, 0x10);
         }
 
         if (h == IntPtr.Zero && Environment.ProcessPath is { } exe)
@@ -79,7 +89,10 @@ public sealed class TrayService : IDisposable
     private IntPtr _hwnd;
     private IntPtr _icon;
     private string _tip = string.Empty;
+    private string _baseTip = string.Empty;
     private bool _visible;
+    private TrayState _state = TrayState.Factory;
+    private readonly IntPtr[] _stateIcons = new IntPtr[3];
 
     public event Action? OpenRequested;
     public event Action? ExitRequested;
@@ -93,9 +106,36 @@ public sealed class TrayService : IDisposable
     {
         _hwnd = hwnd;
         _icon = hIcon;
+        _baseTip = tip;
         _tip = tip.Length > 120 ? tip[..120] : tip;
         _taskbarCreated = RegisterWindowMessageW("TaskbarCreated");
         SetWindowSubclass(hwnd, _proc, (UIntPtr)1, UIntPtr.Zero);
+    }
+
+    public void SetState(TrayState state)
+    {
+        _state = state;
+        string file = state switch
+        {
+            TrayState.TuningApplied => "TrayTuned.ico",
+            TrayState.GameProfileActive => "TrayGame.ico",
+            _ => "TrayFactory.ico"
+        };
+        string key = state switch
+        {
+            TrayState.TuningApplied => "Tray.State.Tuned",
+            TrayState.GameProfileActive => "Tray.State.Game",
+            _ => "Tray.State.Factory"
+        };
+
+        int index = (int)state;
+        if (_stateIcons[index] == IntPtr.Zero) _stateIcons[index] = LoadIcon(System.IO.Path.Combine(AppContext.BaseDirectory, file));
+        if (_stateIcons[index] != IntPtr.Zero) _icon = _stateIcons[index];
+        string tip = $"{_baseTip}\n{UiHelper.L(key)}";
+        _tip = tip.Length > 120 ? tip[..120] : tip;
+        if (!_visible || _hwnd == IntPtr.Zero) return;
+        var d = Data();
+        Shell_NotifyIconW(NIM_MODIFY, ref d);
     }
 
     private NOTIFYICONDATA Data() => new()

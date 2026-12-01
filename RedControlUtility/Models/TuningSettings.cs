@@ -32,6 +32,7 @@ public sealed class TuningSettings
 public sealed class ApplyReport
 {
     public List<(string Feature, AdlxResult Result)> Items { get; } = new();
+    public string Changes { get; set; } = string.Empty;
     public bool AllOk => Items.Count > 0 && Items.All(i => i.Result.Succeeded());
     public bool AnyOk => Items.Any(i => i.Result.Succeeded());
     public bool Empty => Items.Count == 0;

@@ -46,6 +46,9 @@ public sealed partial class MainWindow : Window
         NavView.SelectedItem = NavDashboardItem;
         UpdateNavMode();
         App.ModeChanged += () => DispatcherQueue.TryEnqueue(UpdateNavMode);
+        App.TuningPersistence.DriftDetected += OnDriftDetected;
+        TuningPersistenceService.StateChanged += OnTuningStateChanged;
+        ProcessElevation.Requested += OnNeedsAdmin;
         AppWindow.Changed += AppWindow_Changed;
         UpdateService.Found += info => DispatcherQueue.TryEnqueue(() => ShowUpdateAvailable(info));
         SetupTray();
@@ -100,12 +103,78 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _geometryTimer;
+
+    private bool RestoreSavedGeometry()
+    {
+        var s = App.Settings.Current;
+        if (s.WindowW <= 0 || s.WindowH <= 0) return false;
+        var saved = new Windows.Graphics.RectInt32(s.WindowX, s.WindowY, s.WindowW, s.WindowH);
+        var area = DisplayArea.GetFromRect(saved, DisplayAreaFallback.None);
+        if (area == null) return false;
+        var wa = area.WorkArea;
+        int overlapW = Math.Min(saved.X + saved.Width, wa.X + wa.Width) - Math.Max(saved.X, wa.X);
+        int overlapH = Math.Min(saved.Y + saved.Height, wa.Y + wa.Height) - Math.Max(saved.Y, wa.Y);
+        if (overlapW < 200 || overlapH < 100) return false;
+        int w = Math.Clamp(saved.Width, Math.Min(_minWidthPx, wa.Width), wa.Width);
+        int h = Math.Clamp(saved.Height, Math.Min(_minHeightPx, wa.Height), wa.Height);
+        int x = Math.Clamp(saved.X, wa.X, wa.X + wa.Width - w);
+        int y = Math.Clamp(saved.Y, wa.Y, wa.Y + wa.Height - h);
+        _applyingSize = true;
+        try
+        {
+            AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(x, y, w, h));
+        }
+        finally
+        {
+            _applyingSize = false;
+        }
+
+        return true;
+    }
+
+    private void ScheduleGeometrySave()
+    {
+        if (_applyingSize || !AppWindow.IsVisible) return;
+        if (_geometryTimer == null)
+        {
+            _geometryTimer = DispatcherQueue.CreateTimer();
+            _geometryTimer.Interval = TimeSpan.FromMilliseconds(800);
+            _geometryTimer.IsRepeating = false;
+            _geometryTimer.Tick += (_, _) => SaveGeometry();
+        }
+
+        _geometryTimer.Stop();
+        _geometryTimer.Start();
+    }
+
+    private void SaveGeometry()
+    {
+        try
+        {
+            if (!AppWindow.IsVisible || AppWindow.Presenter is not OverlappedPresenter { State: OverlappedPresenterState.Restored }) return;
+            var pos = AppWindow.Position;
+            var size = AppWindow.Size;
+            var s = App.Settings.Current;
+            if (s.WindowX == pos.X && s.WindowY == pos.Y && s.WindowW == size.Width && s.WindowH == size.Height) return;
+            s.WindowX = pos.X;
+            s.WindowY = pos.Y;
+            s.WindowW = size.Width;
+            s.WindowH = size.Height;
+            App.Settings.Save();
+        }
+        catch
+        {
+        }
+    }
+
     private void SizeToScreen()
     {
         try
         {
             uint dpi = CurrentDpi();
             ComputeMinSize(dpi);
+            if (RestoreSavedGeometry()) return;
             var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
             double scale = dpi / 96.0;
             int w = Math.Min(work.Width, Math.Max(_minWidthPx, (int)Math.Round(1040 * scale)));
@@ -189,15 +258,13 @@ public sealed partial class MainWindow : Window
                 e.Cancel = true;
                 HideToTray();
             };
-            _tray.ExitRequested += () =>
-            {
-                _exiting = true;
-                _tray.Dispose();
-                Close();
-            };
+            _tray.ExitRequested += ExitApp;
             Closed += (_, _) =>
             {
                 App.Engine.ActiveChanged -= OnEngineActiveChanged;
+                App.TuningPersistence.DriftDetected -= OnDriftDetected;
+                TuningPersistenceService.StateChanged -= OnTuningStateChanged;
+                ProcessElevation.Requested -= OnNeedsAdmin;
                 _tray.Dispose();
                 HotkeyService.Shared.Dispose();
                 MetricsOverlayService.Shared.Dispose();
@@ -205,6 +272,7 @@ public sealed partial class MainWindow : Window
             };
 
             _tray.Show();
+            UpdateTrayState();
 
             HotkeyService.Shared.Initialize(hwnd);
             HotkeyService.Shared.Pressed += slot => DispatcherQueue.TryEnqueue(() =>
@@ -223,10 +291,56 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private void ExitApp()
+    {
+        _exiting = true;
+        _tray.Dispose();
+        Close();
+    }
+
+    private void UpdateTrayState()
+    {
+        try
+        {
+            var state = App.Engine?.Active != null ? TrayState.GameProfileActive
+                : App.CurrentProfile.Tuning.HasValues() ? TrayState.TuningApplied : TrayState.Factory;
+            _tray.SetState(state);
+        }
+        catch (Exception ex)
+        {
+            LogService.Error($"Tray state: {ex.Message}");
+        }
+    }
+
+    private void OnTuningStateChanged() => DispatcherQueue.TryEnqueue(UpdateTrayState);
+
+    private void OnDriftDetected(string names) => DispatcherQueue.TryEnqueue(() =>
+        UiHelper.Show(DriftBar, InfoBarSeverity.Warning, UiHelper.L("Drift.Title"), UiHelper.L("Drift.Message", names), 15));
+
+    private void OnNeedsAdmin() => DispatcherQueue.TryEnqueue(() =>
+    {
+        if (App.Settings.Current.HideAdminNotice || ProcessElevation.IsElevated()) return;
+        AdminBanner.Visibility = Visibility.Visible;
+    });
+
+    private void AdminRestart_Click(object sender, RoutedEventArgs e)
+    {
+        if (ProcessElevation.RestartElevated()) ExitApp();
+        else UiHelper.Show(DriftBar, InfoBarSeverity.Error, UiHelper.L("Admin.Failed"));
+    }
+
+    private void AdminLater_Click(object sender, RoutedEventArgs e)
+    {
+        App.Settings.Current.HideAdminNotice = true;
+        App.Settings.Save();
+        AdminBanner.Visibility = Visibility.Collapsed;
+    }
+
     private void OnEngineActiveChanged(AppProfile? p)
     {
         DispatcherQueue.TryEnqueue(() =>
         {
+            UpdateTrayState();
             if (App.Settings.Current.MetricsAutoOpen)
             {
                 if (p != null) MetricsOverlayService.Shared.ShowAuto();
@@ -332,6 +446,8 @@ public sealed partial class MainWindow : Window
         {
             OnWindowSizeChanged();
         }
+
+        if (args.DidSizeChange || args.DidPositionChange) ScheduleGeometrySave();
 
         if (args.DidVisibilityChange && sender.IsVisible && ContentFrame.Content is DashboardPage && !App.Sensors.Running)
         {

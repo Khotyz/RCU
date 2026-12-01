@@ -68,6 +68,7 @@
                             <CheckBox x:Name="MetricRamBox" rcu:Loc.Key="Metric.Ram" Click="Metrics_Changed" />
                         </StackPanel>
                     </Grid>
+                    <TextBlock rcu:Loc.Key="Overlay.FpsNote" TextWrapping="Wrap" Opacity="0.7" Margin="0,6,0,0" />
                     <Button Margin="0,6,0,0" Click="MetricsToggle_Click" rcu:Loc.Key="Settings.MetricsToggle" rcu:Loc.Tip="Settings.MetricsToggleTip" />
                 </StackPanel>
             </Border>

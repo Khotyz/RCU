@@ -424,6 +424,19 @@ public sealed class MetricsOverlayService : IDisposable
                             v[6] = fps.Value;
                             if (fps.Value > 0) v[7] = 1000.0 / fps.Value;
                         }
+                        else
+                        {
+                            if ((items & ProcMask) == 0) SystemMetricsService.Shared.Sample(true, false);
+                            if (EtwFpsService.Shared.Start())
+                            {
+                                var ef = EtwFpsService.Shared.Read(SystemMetricsService.Shared.TargetPid);
+                                if (ef.HasValue)
+                                {
+                                    v[6] = ef.Value.Fps;
+                                    v[7] = ef.Value.FrametimeMs;
+                                }
+                            }
+                        }
                     }
 
                     if ((items & (SysMask | ProcMask)) != 0)
@@ -493,6 +506,7 @@ public sealed class MetricsOverlayService : IDisposable
         }
 
         _cts = null;
+        EtwFpsService.Shared.Stop();
         if (_trackingFps)
         {
             App.Hardware.SetFpsTracking(false);

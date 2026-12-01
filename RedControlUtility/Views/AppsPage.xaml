@@ -36,12 +36,21 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <Border Style="{StaticResource CardStyle}" VerticalAlignment="Top">
+                <StackPanel Spacing="8" VerticalAlignment="Top">
+                <Border Style="{StaticResource CardStyle}">
                     <StackPanel Spacing="4">
                         <ListView x:Name="AppsList" MinHeight="220" SelectionChanged="AppsList_SelectionChanged" />
                         <TextBlock x:Name="EmptyText" TextWrapping="Wrap" Opacity="0.7" rcu:Loc.Key="Apps.Empty" />
                     </StackPanel>
                 </Border>
+                <Border Style="{StaticResource CardStyle}">
+                    <StackPanel Spacing="4">
+                        <TextBlock Style="{StaticResource SectionTitleStyle}" rcu:Loc.Key="Apps.History" />
+                        <ListView x:Name="HistoryList" SelectionMode="None" IsItemClickEnabled="False" />
+                        <TextBlock x:Name="HistoryEmpty" TextWrapping="Wrap" Opacity="0.7" rcu:Loc.Key="Apps.HistoryEmpty" />
+                    </StackPanel>
+                </Border>
+                </StackPanel>
 
                 <Border x:Name="EditorPanel" Grid.Column="1" Style="{StaticResource CardStyle}" VerticalAlignment="Top">
                     <StackPanel Spacing="4">

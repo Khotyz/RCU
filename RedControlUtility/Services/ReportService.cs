@@ -1,5 +1,7 @@
 using System.IO.Compression;
 using System.Text;
+using System.Text.Json;
+using RedControlUtility.Services.Adlx;
 
 namespace RedControlUtility.Services;
 
@@ -22,11 +24,66 @@ public static class ReportService
             Add(zip, "system.txt", Redact(SystemInfo()));
             Add(zip, "diagnostics.txt", Redact(diagnostics));
             if (File.Exists(AppPaths.SettingsFile)) Add(zip, "settings.json", Redact(ReadShared(AppPaths.SettingsFile)));
+            Add(zip, "profile.json", Redact(BuildTuningJson()));
             foreach (var file in Directory.GetFiles(AppPaths.LogDir))
                 Add(zip, "logs/" + Path.GetFileName(file), Redact(ReadShared(file)));
         }
 
         return path;
+    }
+
+    private static string BuildTuningJson()
+    {
+        try
+        {
+            var caps = App.Hardware.Caps.Tuning;
+            static string Range(AdlxRange r) => r.IsValid ? $"{r.Min}..{r.Max} step {r.Step}" : "n/a";
+            object? current = null;
+            try
+            {
+                current = App.Hardware.ReadTuning();
+            }
+            catch (Exception ex)
+            {
+                current = $"read failed: {ex.Message}";
+            }
+
+            var report = new
+            {
+                gpu = App.Hardware.CurrentGpu.Name,
+                architecture = App.Hardware.CurrentGpu.Architecture.ToString(),
+                saved = App.CurrentProfile.Tuning,
+                current,
+                capabilities = new
+                {
+                    mode = caps.GfxMode.ToString(),
+                    minClock = Range(caps.MinFreqRange),
+                    maxClock = Range(caps.MaxFreqRange),
+                    voltage = Range(caps.VoltageRange),
+                    stateClock = Range(caps.StateFreqRange),
+                    stateVoltage = Range(caps.StateVoltageRange),
+                    defaultMinClock = caps.DefaultMinFreq,
+                    defaultMaxClock = caps.DefaultMaxFreq,
+                    defaultVoltage = caps.DefaultVoltage,
+                    power = caps.PowerSupported ? Range(caps.PowerRange) : "n/a",
+                    powerDefault = caps.PowerDefault,
+                    fan = caps.FanSupported,
+                    fanCurvePoints = caps.FanPointCount,
+                    fanMinRpm = Range(caps.FanMinRpmRange),
+                    fanTargetRpm = Range(caps.FanTargetRpmRange),
+                    zeroRpm = caps.ZeroRpmSupported,
+                    vram = caps.VramSupported,
+                    vramClock = caps.VramFreqSupported ? Range(caps.VramFreqRange) : "n/a",
+                    vramTimings = caps.VramTimings.Select(t => t.ToString()).ToList(),
+                    atFactory = caps.AtFactoryKnown ? caps.IsAtFactory : (bool?)null
+                }
+            };
+            return JsonSerializer.Serialize(report, Json.Options);
+        }
+        catch (Exception ex)
+        {
+            return $"{{ \"error\": \"{ex.Message.Replace("\"", "'")}\" }}";
+        }
     }
 
     private static string SystemInfo()

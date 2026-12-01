@@ -7,7 +7,7 @@ public static class SingleInstance
     private static Mutex? _mutex;
     private static EventWaitHandle? _show;
 
-    public static bool Acquire()
+    public static bool Acquire(int waitMs = 1500)
     {
         try
         {
@@ -15,7 +15,7 @@ public static class SingleInstance
             bool owned;
             try
             {
-                owned = _mutex.WaitOne(1500);
+                owned = _mutex.WaitOne(waitMs);
             }
             catch (AbandonedMutexException)
             {

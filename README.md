@@ -2,7 +2,7 @@
 
 A small, open-source control panel for AMD Radeon graphics cards on Windows. Unofficial community project, not affiliated with AMD.
 
-![version](https://img.shields.io/badge/version-0.3.1-blue)
+![version](https://img.shields.io/badge/version-0.3.2-blue)
 
 ## What is RCU?
 
@@ -16,7 +16,7 @@ RCU replaces AMD Software (Adrenalin) for everyday use. Install only the AMD gra
 
 It works with Radeon cards from Polaris (RX 400/500) to RDNA 4, uses very little memory and CPU, and does not need AMD Software to be installed or running.
 
-> **Status:** version 0.3.1, early release. Not every driver and GPU combination behaves the same. If an option does not respond, **Settings → Diagnostics** shows exactly what the driver answered. See [Troubleshooting](#troubleshooting).
+> **Status:** version 0.3.2, early release. Not every driver and GPU combination behaves the same. If an option does not respond, **Settings → Diagnostics** shows exactly what the driver answered. See [Troubleshooting](#troubleshooting).
 
 ## Install
 
@@ -63,7 +63,8 @@ GPU model, architecture, memory, driver version, BIOS, subsystem ID, PCIe link (
 4. **Quick setup** fills the whole profile in one click: Competitive, 60 FPS cap, Power saver, Image quality, Clear all.
 5. **Search games** scans Steam, Epic Games and GOG and adds several games at once, as a grid or a list.
 6. **Add running process** lists the programs open right now. Settings only apply when a game starts, so close it and open it again after adding.
-7. **Global profile** is one set of options shared by every game that has *Use the global profile* ticked. New games start with their own settings.
+7. **Recent activations** lists the last 5 times a profile was applied, with the time, the game and what it changed, so you can see in two seconds which profile is active or was just active.
+8. **Global profile** is one set of options shared by every game that has *Use the global profile* ticked. New games start with their own settings.
 
 Each game can also run a program when it starts and another when it closes, for example to start a monitoring tool. The program runs hidden, without a shell. Commands are never imported: a profile loaded from a file has them removed, so a shared profile cannot run anything on your PC.
 
@@ -94,7 +95,9 @@ Profile overlay, metrics overlay (presets, layouts, metrics, open when a game st
 
 ### Settings
 
-Language (Brazilian Portuguese, English, Spanish, Simplified Chinese), apply mode, advanced mode, confirmation before tuning, live undervolt, auto revert, per-app profiles, start with Windows, start minimized, minimize to tray, backend, GPU selection, sensor interval, shader cache cleanup, update check and diagnostics.
+Language (Brazilian Portuguese, English, Spanish, Simplified Chinese), apply mode, advanced mode, confirmation before tuning, live undervolt, auto revert, per-app profiles, start with Windows, start minimized, minimize to tray, backend, GPU selection, sensor interval (low latency 250 ms, balanced 1 s or battery saver 3 s), shader cache cleanup, update check and diagnostics.
+
+The sensor interval has three presets: low latency (250 ms), balanced (1 s) and battery saver (3 s). RCU remembers the window size and position, including on a second monitor, and centers the window on the main screen if the saved spot is no longer visible.
 
 Apply mode: *Instant* sends each change as you make it, *Manual* waits for the Apply button. Fine tuning always uses Apply.
 
@@ -102,9 +105,15 @@ Apply mode: *Instant* sends each change as you make it, *Manual* waits for the A
 
 What you apply is saved and enforced while the app runs, including in the tray. Tuning (clocks, voltage, power limit, VRAM, fan) is reapplied at startup and after sleep, and checked every 45 seconds: if the driver resets a value, RCU puts it back. Display settings (adaptive sync, scaling, color) are kept the same way. Power limits are left alone while a game profile is active.
 
+If the driver changes a saved value behind your back, RCU puts it back and shows a notice for 15 seconds naming what drifted. If that notice keeps coming back, the undervolt is probably unstable.
+
+The tray icon shows the state while the window is closed: plain for factory settings, a green border when saved tuning is applied, and a blue border while a game profile is active.
+
 **Reset to factory** clears the saved tuning. If the app crashed during a tuning change, it does not reapply tuning on the next start, so apply it again from the Tuning page.
 
 ## Safe apply
+
+After a tuning change is kept, the result bar shows what actually changed in the driver, for example `Voltage: 1100 → 1075 mV · Max clock: 1400 → 1350 MHz`. If the driver clamped a value, it also shows what you asked for. On the Tuning page, **Ctrl+Z** goes back to the previous tuning (the last 3 applies are remembered while the app is open). Ctrl+Z does nothing while you are typing in a field.
 
 When you apply tuning or a preset, a dialog gives you 15 seconds to confirm. If you do not, the previous values come back automatically. You can turn this off in Settings.
 
@@ -143,7 +152,9 @@ RCU has two overlays. Both are drawn on top of the game as a separate window. Th
 
 **Open when a game starts.** An option shows the metrics overlay when a game with a profile starts and hides it when the game closes. The shortcut still works at any time.
 
-**FPS and frametime.** The FPS value comes from the AMD driver, so nothing is injected into the game. It is a once per second reading: frametime is shown as the average (1000 divided by FPS), not per frame, and 1% lows are not available. It needs a driver that reports FPS, so on older GPUs that use the legacy backend (such as Polaris) it shows a dash.
+**FPS and frametime.** The FPS value comes from the AMD driver, so nothing is injected into the game. It is a once per second reading: frametime is shown as the average (1000 divided by FPS), not per frame, and 1% lows are not available. On older GPUs that use the legacy backend (such as Polaris) the driver reports nothing, so RCU uses the method below.
+
+**FPS on Polaris and older GPUs.** When RCU needs these events and does not have permission, a bar offers to restart as administrator. It only appears when the FPS reading actually fails, never on startup. When the driver does not provide FPS, RCU reads the Windows frame presentation events (the same public event stream PresentMon uses). Nothing is injected into the game. It needs RCU to run as administrator, or your user to be in the Performance Log Users group, and it gives the real average frametime instead of 1000 divided by FPS. Without that permission the FPS items show a dash.
 
 **CPU, RAM and game process.** CPU metrics are deliberately basic and need no driver: total usage, an approximate clock reported by Windows (it can sit below the real boost clock on Ryzen), and RAM in use. The game process is the window you are playing in, and its CPU and RAM use are read with a limited query that does not touch the game's memory.
 
@@ -225,9 +236,13 @@ FSR upgrade needs RDNA 2 or newer (RX 6000 and up). On older cards the option is
 
 **The app says ADLX is unavailable.** Usually `amdadlx64.dll` is missing, which means the AMD driver is not properly installed. **Settings → Diagnostics** shows whether the file exists, which backend was used and the startup log.
 
-**Where are the logs?** In `%LOCALAPPDATA%\RedControlUtility\logs`, or press **Open logs** in Settings. When reporting a problem, attach the text from **Settings → Diagnostics**.
+**Where are the logs?** In `%LOCALAPPDATA%\RedControlUtility\logs`, or press **Open logs** in Settings. When reporting a problem, press **Report a problem** in Settings and attach the zip. It contains the diagnostics, logs and a `profile.json` with your saved tuning, the values the driver reports right now and the ranges your card supports.
 
 **Drag and drop does not work.** Windows blocks dragging from Explorer into an administrator window. Use the **Add app** button instead.
+
+## Credits
+
+- [Windows App SDK](https://github.com/microsoft/WindowsAppSDK) and the AMD ADLX and ADL public SDKs for the interface and the driver calls.
 
 ## License and disclaimer
 
@@ -249,7 +264,7 @@ In **Automatic** mode the app tries these backends in order:
 
 1. **AMD's own DLL:** `C:\Windows\System32\amdadlx64.dll`, installed with the display driver. The app asks it for the driver's own ADLX version first, like AMD's official `ADLXHelper`.
 2. **Helper DLL:** `RedAdlxHelper.dll` next to the executable (optional fallback).
-3. **Fallback without ADLX:** GPU details from the registry and sensors through ADL where supported. On a verified Polaris adapter, Overdrive N can also provide core and fan tuning. Controls that need ADLX stay unavailable.
+3. **Fallback without ADLX:** GPU details from the registry and sensors through ADL where supported. On a Polaris adapter, Overdrive N can also provide core and fan tuning. Controls that need ADLX stay unavailable.
 
 You can force a backend in **Settings → Hardware**.
 

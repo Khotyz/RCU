@@ -43,8 +43,21 @@ public sealed partial class AppsPage : Page
         App.Engine.ActiveChanged -= OnActiveChanged;
     }
 
+    private void RefreshHistory()
+    {
+        HistoryList.Items.Clear();
+        var entries = App.Engine.History;
+        foreach (var e in entries)
+        {
+            HistoryList.Items.Add(new TextBlock { Text = $"{e.Time:HH:mm} - {e.Name} - {e.Summary}", TextWrapping = TextWrapping.Wrap, FontSize = 12 });
+        }
+
+        HistoryEmpty.Visibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void OnActiveChanged(AppProfile? p) => DispatcherQueue.TryEnqueue(() =>
     {
+        RefreshHistory();
         UpdateActiveText();
         RefreshEntries();
     });
@@ -75,6 +88,7 @@ public sealed partial class AppsPage : Page
             _app ??= GlobalApp;
             RefreshList(_app);
             UpdateActiveText();
+            RefreshHistory();
         }
         finally
         {

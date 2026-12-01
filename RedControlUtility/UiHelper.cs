@@ -156,12 +156,28 @@ public static class UiHelper
         ToolTipService.SetToolTip(target, tip);
     }
 
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<DependencyObject, object> OriginalTips = new();
+
+    public static void SetDisabledReason(FrameworkElement control, string? localeKey)
+    {
+        if (localeKey != null)
+        {
+            if (!OriginalTips.TryGetValue(control, out _)) OriginalTips.Add(control, ToolTipService.GetToolTip(control) ?? string.Empty);
+            SetTip(control, L(localeKey));
+        }
+        else if (OriginalTips.TryGetValue(control, out var original))
+        {
+            ToolTipService.SetToolTip(control, original is string { Length: 0 } ? null : original);
+            OriginalTips.Remove(control);
+        }
+    }
+
     public static string L(string key) => App.Localization.Get(key);
     public static string L(string key, params object[] args) => App.Localization.Get(key, args);
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<RedControlUtility.Controls.Banner, DispatcherQueueTimer> BarTimers = new();
 
-    public static void Show(RedControlUtility.Controls.Banner bar, InfoBarSeverity severity, string title, string message = "")
+    public static void Show(RedControlUtility.Controls.Banner bar, InfoBarSeverity severity, string title, string message = "", int seconds = 0)
     {
         bool same = bar.IsOpen && bar.Severity == severity && bar.Title == title && bar.Message == message;
         if (!same)
@@ -187,7 +203,7 @@ public static class UiHelper
             }
 
             timer.Stop();
-            timer.Interval = TimeSpan.FromSeconds(severity is InfoBarSeverity.Error or InfoBarSeverity.Warning ? 14 : 5);
+            timer.Interval = TimeSpan.FromSeconds(seconds > 0 ? seconds : severity is InfoBarSeverity.Error or InfoBarSeverity.Warning ? 14 : 5);
             timer.Start();
         }
         catch
@@ -203,11 +219,11 @@ public static class UiHelper
         }
         else if (report.AllOk)
         {
-            Show(bar, InfoBarSeverity.Success, L("Msg.Applied"), report.Detail);
+            Show(bar, InfoBarSeverity.Success, L("Msg.Applied"), report.Changes.Length > 0 ? report.Changes : report.Detail);
         }
         else if (report.AnyOk)
         {
-            Show(bar, InfoBarSeverity.Warning, L("Msg.AppliedPartial"), report.Detail);
+            Show(bar, InfoBarSeverity.Warning, L("Msg.AppliedPartial"), report.Changes.Length > 0 ? report.Changes + "\n" + report.Detail : report.Detail);
         }
         else
         {
@@ -360,7 +376,20 @@ public static class UiHelper
         }
 
         try { File.Delete(AppPaths.PendingFlag); } catch { }
-        if (kept && report.AnyOk) TuningPersistenceService.Remember(settings);
+        if (kept && report.AnyOk)
+        {
+            TuningPersistenceService.Remember(settings);
+            try
+            {
+                var after = await Task.Run(() => hw.ReadTuning());
+                report.Changes = TuningDiff.Describe(before, after, settings);
+            }
+            catch (Exception ex)
+            {
+                LogService.Warn($"Tuning diff: {ex.Message}");
+            }
+        }
+
         return (report, kept);
     }
 

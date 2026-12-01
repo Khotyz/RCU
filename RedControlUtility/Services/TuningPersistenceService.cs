@@ -10,6 +10,65 @@ public sealed class TuningPersistenceService : IDisposable
     private int _busy;
     private DateTime _retryAfter = DateTime.MinValue;
     private int _failures;
+    private static readonly List<TuningSettings> History = new();
+    private static DateTime _lastSnapshot = DateTime.MinValue;
+
+    public static event Action? StateChanged;
+    public event Action<string>? DriftDetected;
+
+    public static bool CanUndo
+    {
+        get
+        {
+            lock (History) return History.Count > 0;
+        }
+    }
+
+    private static void Snapshot()
+    {
+        lock (History)
+        {
+            if (DateTime.UtcNow - _lastSnapshot > TimeSpan.FromSeconds(10))
+            {
+                History.Add(App.CurrentProfile.Tuning.Clone());
+                if (History.Count > 3) History.RemoveAt(0);
+            }
+
+            _lastSnapshot = DateTime.UtcNow;
+        }
+    }
+
+    public static ApplyReport? Undo()
+    {
+        TuningSettings snapshot;
+        lock (History)
+        {
+            if (History.Count == 0) return null;
+            snapshot = History[^1];
+            History.RemoveAt(History.Count - 1);
+            _lastSnapshot = DateTime.MinValue;
+        }
+
+        var caps = App.Hardware.Caps.Tuning;
+        var current = App.CurrentProfile.Tuning;
+        var target = snapshot.Clone();
+        if (current.GpuMinMhz != null && target.GpuMinMhz == null) target.GpuMinMhz = caps.DefaultMinFreq;
+        if (current.GpuMaxMhz != null && target.GpuMaxMhz == null) target.GpuMaxMhz = caps.DefaultMaxFreq;
+        if (current.VoltageMv != null && target.VoltageMv == null) target.VoltageMv = caps.DefaultVoltage;
+        if (current.PowerLimitPercent != null && target.PowerLimitPercent == null) target.PowerLimitPercent = caps.PowerDefault;
+
+        UiHelper.LastTuningApplyUtc = DateTime.UtcNow;
+        var report = App.Hardware.ApplyTuning(target);
+        UiHelper.LastTuningApplyUtc = DateTime.UtcNow;
+        if (report.AnyOk)
+        {
+            App.CurrentProfile.Tuning = snapshot;
+            App.SaveCurrentProfile();
+            StateChanged?.Invoke();
+        }
+
+        return report;
+    }
 
     public void Start()
     {
@@ -27,6 +86,7 @@ public sealed class TuningPersistenceService : IDisposable
 
     public static void Remember(TuningSettings applied)
     {
+        Snapshot();
         var saved = App.CurrentProfile.Tuning;
         saved.GpuMinMhz = applied.GpuMinMhz ?? saved.GpuMinMhz;
         saved.GpuMaxMhz = applied.GpuMaxMhz ?? saved.GpuMaxMhz;
@@ -40,12 +100,15 @@ public sealed class TuningPersistenceService : IDisposable
         if (applied.FanCurve is { Count: > 0 }) saved.FanCurve = applied.FanCurve.Select(p => p.Clone()).ToList();
         if (applied.VfStates is { Count: > 0 }) saved.VfStates = applied.VfStates.Select(p => p.Clone()).ToList();
         App.SaveCurrentProfile();
+        StateChanged?.Invoke();
     }
 
     public static void Forget()
     {
+        Snapshot();
         App.CurrentProfile.Tuning = new TuningSettings();
         App.SaveCurrentProfile();
+        StateChanged?.Invoke();
     }
 
     private void Check()
@@ -71,6 +134,7 @@ public sealed class TuningPersistenceService : IDisposable
             {
                 _failures = 0;
                 LogService.Warn($"Tuning drifted from the saved values and was reapplied: {report.Summary}");
+                DriftDetected?.Invoke(TuningDiff.DriftNames(saved, current));
             }
             else
             {

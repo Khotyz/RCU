@@ -96,6 +96,43 @@ public sealed partial class TuningPage : Page
         };
     }
 
+    private void UpdateMinBoxState()
+    {
+        GpuMinBox.IsEnabled = !KeepMinToggle.IsOn;
+        SetDisabledReason(GpuMinBox, KeepMinToggle.IsOn ? "Reason.KeepMin" : null);
+    }
+
+    private async void Undo_Invoked(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(XamlRoot) is TextBox) return;
+        args.Handled = true;
+        if (_busy || _loading) return;
+        if (!TuningPersistenceService.CanUndo)
+        {
+            Show(StatusBar, InfoBarSeverity.Informational, L("Tuning.UndoEmpty"));
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            var report = await Task.Run(() => TuningPersistenceService.Undo());
+            if (report == null) Show(StatusBar, InfoBarSeverity.Informational, L("Tuning.UndoEmpty"));
+            else if (report.AnyOk) Show(StatusBar, InfoBarSeverity.Success, L("Tuning.UndoDone"));
+            else ShowReport(StatusBar, report);
+            LoadAll();
+        }
+        catch (Exception ex)
+        {
+            LogService.Error($"Undo: {ex.Message}");
+            Show(StatusBar, InfoBarSeverity.Error, L("Msg.ApplyFailed"), ex.Message);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
     private static void SetupNumber(NumberBox nb, AdlxRange r, int? value, int fallback)
     {
         nb.Minimum = r.IsValid ? r.Min : 0;
@@ -121,6 +158,7 @@ public sealed partial class TuningPage : Page
             bool any = _caps.AnyTuning;
             UnsupportedText.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
             ApplyButton.IsEnabled = ReloadButton.IsEnabled = FactoryButton.IsEnabled = any;
+            foreach (var b in new Button[] { ApplyButton, ReloadButton, FactoryButton }) SetDisabledReason(b, any ? null : "Reason.NoTuning");
             foreach (var c in new UIElement[] { CoreCard, VramCard, FanCard })
                 c.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
 
@@ -153,7 +191,7 @@ public sealed partial class TuningPage : Page
                 _ghostMax = double.IsNaN(GpuMaxBox.Value) ? 0 : GpuMaxBox.Value;
                 if (t.DefaultVoltage.HasValue) _baseVoltage = t.DefaultVoltage.Value;
                 UpdateVoltageLabel();
-                GpuMinBox.IsEnabled = !KeepMinToggle.IsOn;
+                UpdateMinBoxState();
                 if (KeepMinToggle.IsOn) SyncMin();
                 RefreshMmChart();
             }
@@ -547,7 +585,7 @@ public sealed partial class TuningPage : Page
         if (_loading) return;
         App.Settings.Current.KeepMinClockBelowMax = KeepMinToggle.IsOn;
         App.Settings.Save();
-        GpuMinBox.IsEnabled = !KeepMinToggle.IsOn;
+        UpdateMinBoxState();
         if (KeepMinToggle.IsOn) SyncMin();
         Changed(false);
     }

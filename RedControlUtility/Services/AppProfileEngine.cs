@@ -29,6 +29,39 @@ public sealed class AppProfileEngine : IDisposable
 
     public event Action<AppProfile?>? ActiveChanged;
 
+    private const int HistoryCapacity = 5;
+    private readonly Queue<(DateTime Time, string Name, string Summary)> _history = new();
+
+    public IReadOnlyList<(DateTime Time, string Name, string Summary)> History
+    {
+        get
+        {
+            lock (_history) return _history.Reverse().ToList();
+        }
+    }
+
+    private void RecordActivation(AppProfile profile)
+    {
+        string summary;
+        try
+        {
+            var items = ProfileSummary.Build(profile, _hardware.Caps.Graphics,
+                _hardware.CurrentGpu.Architecture.SupportsFsr4() && (_hardware.Caps.Graphics.Fsr || DriverFsrService.IsSupported()));
+            string on = UiHelper.L("Common.On");
+            summary = string.Join(", ", items.Where(i => i.On).Select(i => i.Value == on ? i.Name : $"{i.Name} {i.Value}"));
+        }
+        catch
+        {
+            summary = string.Empty;
+        }
+
+        lock (_history)
+        {
+            _history.Enqueue((DateTime.Now, string.IsNullOrWhiteSpace(profile.Name) ? profile.ExeName : profile.Name, summary.Length > 0 ? summary : "-"));
+            while (_history.Count > HistoryCapacity) _history.Dequeue();
+        }
+    }
+
     public AppProfileEngine(HardwareService hardware, Func<IEnumerable<AppProfile>> profiles, Func<AppProfile>? global = null)
     {
         _global = global;
@@ -267,6 +300,7 @@ public sealed class AppProfileEngine : IDisposable
         LastReport = report;
         _active = profile;
         RunCommand(profile.RunOnStart, profile.Name, "start");
+        RecordActivation(profile);
         ActiveChanged?.Invoke(profile);
     }
 

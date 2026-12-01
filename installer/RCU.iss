@@ -59,6 +59,10 @@ english.StartupTask=Start with Windows
 brazilianportuguese.StartupTask=Iniciar com o Windows
 spanish.StartupTask=Iniciar con Windows
 simplifiedchinese.StartupTask=随 Windows 启动
+english.VcRedistFailed=The Microsoft Visual C++ runtime could not be installed, and RCU needs it to start. Check your internet connection or install it from https://aka.ms/vs/17/release/vc_redist.x64.exe, then run this setup again.
+brazilianportuguese.VcRedistFailed=Não foi possível instalar o runtime do Microsoft Visual C++, que o RCU precisa para abrir. Verifique sua conexão com a internet ou instale-o em https://aka.ms/vs/17/release/vc_redist.x64.exe e execute este instalador novamente.
+spanish.VcRedistFailed=No se pudo instalar el runtime de Microsoft Visual C++, que RCU necesita para iniciar. Comprueba tu conexión a internet o instálalo desde https://aka.ms/vs/17/release/vc_redist.x64.exe y vuelve a ejecutar este instalador.
+simplifiedchinese.VcRedistFailed=无法安装 Microsoft Visual C++ 运行库,而 RCU 需要它才能启动。请检查网络连接,或从 https://aka.ms/vs/17/release/vc_redist.x64.exe 手动安装,然后重新运行此安装程序。
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
@@ -126,12 +130,24 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   ResultCode: Integer;
+  Failed: Boolean;
 begin
   Result := '';
   if not NeedsVcRedist then Exit;
+  Failed := False;
+  ResultCode := 0;
   try
     DownloadTemporaryFile('https://aka.ms/vs/17/release/vc_redist.x64.exe', 'vc_redist.x64.exe', '', nil);
-    Exec(ExpandConstant('{tmp}\vc_redist.x64.exe'), '/install /quiet /norestart', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   except
+    Failed := True;
   end;
+  if not Failed then
+  begin
+    if not Exec(ExpandConstant('{tmp}\vc_redist.x64.exe'), '/install /quiet /norestart', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+      Failed := True
+    else if (ResultCode <> 0) and (ResultCode <> 3010) and (ResultCode <> 1638) then
+      Failed := True;
+  end;
+  if Failed then
+    Result := ExpandConstant('{cm:VcRedistFailed}');
 end;

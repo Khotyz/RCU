@@ -171,7 +171,7 @@ public sealed partial class OverlayPage : Page
         int items = 0;
         foreach (var (box, bit) in MetricBoxes()) if (box.IsChecked == true) items |= bit;
         if (items == 0) items = MetricsOverlayService.ItemFps;
-        bool changedLook = items != S.MetricsItems || sender == MetricsLayoutCombo || sender == MetricsColumnsCombo;
+        bool changedLook = items != S.MetricsItems || ReferenceEquals(sender, MetricsLayoutCombo) || ReferenceEquals(sender, MetricsColumnsCombo);
         S.MetricsItems = items;
         if (changedLook) S.MetricsPreset = MetricsOverlayService.PresetCustom;
         RefreshMetricsControls();

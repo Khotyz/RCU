@@ -17,6 +17,10 @@ public static class Json
 
 public sealed class SettingsService
 {
+    public static readonly int[] IntervalPresets = { 250, 1000, 3000 };
+
+    private static int SnapInterval(int ms) => IntervalPresets.OrderBy(p => Math.Abs(p - ms)).First();
+
     public AppSettings Current { get; private set; } = new();
 
     public void Load()
@@ -26,7 +30,11 @@ public sealed class SettingsService
             if (File.Exists(AppPaths.SettingsFile))
             {
                 var loaded = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(AppPaths.SettingsFile), Json.Options);
-                if (loaded != null) Current = loaded;
+                if (loaded != null)
+                {
+                    loaded.SensorIntervalMs = SnapInterval(loaded.SensorIntervalMs);
+                    Current = loaded;
+                }
             }
         }
         catch (Exception ex)

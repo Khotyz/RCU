@@ -62,6 +62,11 @@ public sealed class AppSettings
     public bool StartWithWindows { get; set; }
     public bool StartMinimized { get; set; }
     public int SensorIntervalMs { get; set; } = 1000;
+    public int WindowX { get; set; }
+    public int WindowY { get; set; }
+    public int WindowW { get; set; }
+    public int WindowH { get; set; }
+    public bool HideAdminNotice { get; set; }
 
     public bool CheckForUpdates { get; set; } = true;
     public AdlxBackendKind Backend { get; set; } = AdlxBackendKind.Auto;

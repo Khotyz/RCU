@@ -13,7 +13,7 @@ public sealed partial class SettingsPage : Page
 {
     private bool _loading = true;
     private bool _checkingUpdate;
-    private static readonly int[] Intervals = { 500, 1000, 2000, 5000 };
+    private static readonly int[] Intervals = SettingsService.IntervalPresets;
 
     public SettingsPage()
     {
@@ -94,7 +94,8 @@ public sealed partial class SettingsPage : Page
             GpuCombo.SelectedIndex = Math.Clamp(App.Hardware.CurrentGpu.Index, 0, Math.Max(0, GpuCombo.Items.Count - 1));
 
             IntervalCombo.Items.Clear();
-            foreach (int ms in Intervals) IntervalCombo.Items.Add(Item($"{ms / 1000.0:0.#} s", ms));
+            string[] intervalNames = { "Interval.Low", "Interval.Balanced", "Interval.Saver" };
+            for (int i = 0; i < Intervals.Length; i++) IntervalCombo.Items.Add(Item(L(intervalNames[i]), Intervals[i]));
             int idx = Array.IndexOf(Intervals, S.SensorIntervalMs);
             IntervalCombo.SelectedIndex = idx < 0 ? 1 : idx;
 

@@ -46,7 +46,7 @@ public partial class App : Application
 
         string[] startArgs = Environment.GetCommandLineArgs();
         bool oneShot = startArgs.Any(a => string.Equals(a, "--apply", StringComparison.OrdinalIgnoreCase) || string.Equals(a, "--launch", StringComparison.OrdinalIgnoreCase));
-        if (!oneShot && !SingleInstance.Acquire())
+        if (!oneShot && !SingleInstance.Acquire(startArgs.Any(a => string.Equals(a, "--restarted", StringComparison.OrdinalIgnoreCase)) ? 10000 : 1500))
         {
             SingleInstance.NotifyExisting();
             Environment.Exit(0);

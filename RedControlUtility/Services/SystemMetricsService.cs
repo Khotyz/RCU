@@ -58,6 +58,7 @@ public sealed class SystemMetricsService
     private ulong _lastIdle, _lastKernel, _lastUser;
     private bool _haveCpu;
     private uint _pid;
+    public uint TargetPid => _pid;
     private uint _rejected;
     private IntPtr _handle;
     private string _api = string.Empty;
