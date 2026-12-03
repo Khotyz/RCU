@@ -13,7 +13,7 @@ public sealed partial class SettingsPage : Page
 {
     private bool _loading = true;
     private bool _checkingUpdate;
-    private static readonly int[] Intervals = { 500, 1000, 2000, 5000 };
+    private static readonly int[] Intervals = SettingsService.IntervalPresets;
 
     public SettingsPage()
     {
@@ -43,11 +43,22 @@ public sealed partial class SettingsPage : Page
         {
             if (LanguageCombo.Items.Count == 0)
             {
-                LanguageCombo.Items.Add(Item("Português (Brasil)", "pt-BR"));
-                LanguageCombo.Items.Add(Item("English (US)", "en-US"));
+                foreach (var (code, name) in LocalizationService.Supported)
+                    LanguageCombo.Items.Add(Item(name, code));
             }
 
-            LanguageCombo.SelectedIndex = App.Localization.Language == "pt-BR" ? 0 : 1;
+            LanguageCombo.SelectedItem = LanguageCombo.Items.OfType<ComboBoxItem>()
+                .FirstOrDefault(item => Equals(item.Tag, App.Localization.Language));
+
+            ThemeCombo.Items.Clear();
+            ThemeCombo.Items.Add(Item(L("Theme.System"), AppTheme.System));
+            ThemeCombo.Items.Add(Item(L("Theme.Dark"), AppTheme.Dark));
+            ThemeCombo.Items.Add(Item(L("Theme.Light"), AppTheme.Light));
+            ThemeCombo.Items.Add(Item(L("Theme.Dracula"), AppTheme.Dracula));
+            ThemeCombo.Items.Add(Item(L("Theme.CyberGreen"), AppTheme.CyberGreen));
+            ThemeCombo.Items.Add(Item(L("Theme.CrimsonCarbon"), AppTheme.CrimsonCarbon));
+            ThemeCombo.Items.Add(Item(L("Theme.ArcCobalt"), AppTheme.ArcCobalt));
+            ThemeCombo.SelectedItem = ThemeCombo.Items.OfType<ComboBoxItem>().FirstOrDefault(i => Equals(i.Tag, (AppTheme)S.Theme));
 
             ApplyModeCombo.Items.Clear();
             ApplyModeCombo.Items.Add(Item(L("Settings.ModeInstant"), ApplyMode.Instant));
@@ -57,21 +68,14 @@ public sealed partial class SettingsPage : Page
             AdvancedToggle.IsOn = S.AdvancedMode;
             AutoRevertToggle.IsOn = S.AutoRevertTuning;
             LiveUndervoltToggle.IsOn = S.LiveApplyUndervolt;
-            ApplyOnStartupToggle.IsOn = S.ApplyProfileOnStartup;
+            MinimizeToTrayToggle.IsOn = S.MinimizeToTray;
             PerAppToggle.IsOn = S.PerAppProfilesEnabled;
-            RestoreToggle.IsOn = S.RestoreOnAppExit;
             AutoResetToggle.IsOn = S.AutoResetOnInstability;
             OverheatToggle.IsOn = S.OverheatWarn;
             OverheatSlider.Value = Math.Clamp(S.OverheatTempC, 50, 110);
             OverheatSecondsSlider.Value = Math.Clamp(S.OverheatSeconds, 3, 60);
             OverheatAlwaysToggle.IsOn = S.OverheatAlwaysOn;
             RefreshOverheatUi();
-            NotifyToggle.IsOn = S.NotifyOnProfile;
-            OverlaySecondsBox.Value = Math.Clamp(S.OverlaySeconds, 1, 30);
-            OverlayCornerCombo.Items.Clear();
-            string[] corners = { "Corner.TopLeft", "Corner.TopRight", "Corner.BottomLeft", "Corner.BottomRight", "Corner.TopCenter" };
-            for (int i = 0; i < corners.Length; i++) OverlayCornerCombo.Items.Add(Item(L(corners[i]), i));
-            OverlayCornerCombo.SelectedIndex = Math.Clamp(S.OverlayCorner, 0, corners.Length - 1);
             StartWithWindowsToggle.IsOn = StartupService.IsEnabled();
             StartMinimizedToggle.IsOn = S.StartMinimized;
 
@@ -83,26 +87,238 @@ public sealed partial class SettingsPage : Page
 
             GpuCombo.Items.Clear();
             foreach (var g in App.Hardware.AllGpus) GpuCombo.Items.Add(Item($"[{g.Index}] {g.Name}", g.Index));
-            GpuCombo.IsEnabled = App.Hardware.AllGpus.Count > 1;
-            GpuCombo.Opacity = App.Hardware.AllGpus.Count > 1 ? 1 : 0.5;
+            GpuCombo.IsEnabled = App.Hardware.AllGpus.Count > 1 && App.Hardware.AdlxAvailable;
+            GpuCombo.Opacity = GpuCombo.IsEnabled ? 1 : 0.5;
             BackendCombo.IsEnabled = S.AdvancedMode;
             ApplyModeCombo.IsEnabled = S.AdvancedMode;
             GpuCombo.SelectedIndex = Math.Clamp(App.Hardware.CurrentGpu.Index, 0, Math.Max(0, GpuCombo.Items.Count - 1));
 
             IntervalCombo.Items.Clear();
-            foreach (int ms in Intervals) IntervalCombo.Items.Add(Item($"{ms / 1000.0:0.#} s", ms));
+            string[] intervalNames = { "Interval.Low", "Interval.Balanced", "Interval.Saver" };
+            for (int i = 0; i < Intervals.Length; i++) IntervalCombo.Items.Add(Item(L(intervalNames[i]), Intervals[i]));
             int idx = Array.IndexOf(Intervals, S.SensorIntervalMs);
             IntervalCombo.SelectedIndex = idx < 0 ? 1 : idx;
 
             AutoUpdateToggle.IsOn = S.CheckForUpdates;
             VersionText.Text = L("Settings.UpdateVersion", UpdateService.CurrentText);
 
-            DiagBox.Text = App.Hardware.BuildDiagnostics();
+            LiveWarnBar.Title = L("Settings.LiveWarnTitle");
+            LiveWarnBar.Message = L("Settings.LiveWarnBanner");
+            LoadDiagnosticsAsync();
+            LoadTdrAsync();
+            LoadHistory();
+            LoadPowerTrend();
+        }
+        catch (Exception ex)
+        {
+            LogService.Error($"Settings page: {ex}");
         }
         finally
         {
             _loading = false;
         }
+    }
+
+    private async void LoadDiagnosticsAsync()
+    {
+        try
+        {
+            DiagBox.Text = await Task.Run(() => App.Hardware.BuildDiagnostics());
+        }
+        catch (Exception ex)
+        {
+            LogService.Error($"Diagnostics: {ex}");
+            DiagBox.Text = ex.Message;
+        }
+    }
+
+    private static IntPtr Hwnd => App.MainWindowInstance != null ? WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindowInstance) : IntPtr.Zero;
+
+    private async void LoadTdrAsync()
+    {
+        try
+        {
+            var history = await Task.Run(TdrHistoryService.Read);
+            TdrList.Children.Clear();
+            if (!history.Available)
+            {
+                TdrSummary.Text = L("Tdr.Unavailable");
+                return;
+            }
+
+            TdrSummary.Text = L("Tdr.Summary", history.Count);
+            foreach (var ev in history.Recent)
+            {
+                TdrList.Children.Add(new TextBlock
+                {
+                    Text = $"{ev.Time:g}   {ev.Tuning}",
+                    FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
+                    Opacity = 0.85
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            LogService.Error($"TDR section: {ex.Message}");
+        }
+    }
+
+    private void LoadHistory()
+    {
+        try
+        {
+            var lines = AppliesLogService.ReadLastLines(20);
+            HistoryBox.Text = lines.Length == 0 ? L("History.Empty") : string.Join(Environment.NewLine, lines);
+        }
+        catch (Exception ex)
+        {
+            LogService.Error($"History section: {ex.Message}");
+        }
+    }
+
+    private void LoadPowerTrend()
+    {
+        try
+        {
+            if (App.DailyMetrics.PowerTrendPercent() is { } pct)
+            {
+                PowerTrendBar.Severity = InfoBarSeverity.Warning;
+                PowerTrendBar.Title = L("Power.Trend", pct);
+                PowerTrendBar.IsOpen = true;
+            }
+            else
+            {
+                PowerTrendBar.IsOpen = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            LogService.Error($"Power trend: {ex.Message}");
+        }
+    }
+
+    private void ExportAll_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            string? path = NativeFileDialog.ShowSaveDialog(Hwnd, $"{L("Backup.FileFilter")}\0*.zip\0", "zip", $"RCU-backup-{DateTime.Now:yyyyMMdd}.zip", L("Settings.ExportAll"));
+            if (string.IsNullOrWhiteSpace(path)) return;
+            BackupService.Export(path);
+            AppliesLogService.Record("export all", Path.GetFileName(path), "ok");
+            Show(StatusBar, InfoBarSeverity.Success, L("Backup.Exported"), path);
+        }
+        catch (Exception ex)
+        {
+            LogService.Error($"Export all: {ex.Message}");
+            Show(StatusBar, InfoBarSeverity.Error, L("Backup.ExportFailed"), ex.Message);
+        }
+    }
+
+    private async void CheckDriver_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button b) b.IsEnabled = false;
+        try
+        {
+            App.Settings.Current.DismissedDriverVersion = string.Empty;
+            await DriverCheckService.CheckAsync(true);
+            string status = DriverCheckService.LastStatus;
+            if (status.StartsWith("update", StringComparison.Ordinal))
+                Show(StatusBar, InfoBarSeverity.Warning, L("Driver.Banner", DriverCheckService.LastLatest, DriverCheckService.InstalledVersion()));
+            else if (status.StartsWith("up to date", StringComparison.Ordinal))
+                Show(StatusBar, InfoBarSeverity.Success, L("Driver.UpToDate", DriverCheckService.InstalledVersion()));
+            else
+                Show(StatusBar, InfoBarSeverity.Error, L("Driver.CheckFailed"), status);
+        }
+        finally
+        {
+            if (sender is Button b2) b2.IsEnabled = true;
+        }
+    }
+
+    private async void ImportAll_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            string? path = NativeFileDialog.ShowOpenDialog(Hwnd, $"{L("Backup.FileFilter")}\0*.zip\0", L("Settings.ImportAll"));
+            if (string.IsNullOrWhiteSpace(path)) return;
+            if (!BackupService.IsValid(path))
+            {
+                Show(StatusBar, InfoBarSeverity.Error, L("Backup.Invalid"));
+                return;
+            }
+
+            var answer = await ConfirmAsync(XamlRoot, L("Settings.ImportAll"), L("Backup.ImportConfirm"), L("Backup.Overwrite"), L("Common.Cancel"));
+            if (answer != ContentDialogResult.Primary) return;
+
+            SettingsService.Frozen = true;
+            try
+            {
+                await Task.Run(() => BackupService.Import(path));
+            }
+            catch
+            {
+                SettingsService.Frozen = false;
+                throw;
+            }
+
+            AppliesLogService.Record("import all", Path.GetFileName(path), "ok");
+            var restart = await ConfirmAsync(XamlRoot, L("Backup.Imported"), L("Backup.RestartText"), L("Backup.RestartNow"), L("Common.Later"));
+            if (restart == ContentDialogResult.Primary && App.MainWindowInstance is MainWindow w) w.RestartSelf();
+            else Show(StatusBar, InfoBarSeverity.Success, L("Backup.Imported"), L("Backup.RestartText"));
+        }
+        catch (Exception ex)
+        {
+            LogService.Error($"Import all: {ex.Message}");
+            Show(StatusBar, InfoBarSeverity.Error, L("Backup.ImportFailed"), ex.Message);
+        }
+    }
+
+    private async void LiveUndervolt_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        if (LiveUndervoltToggle.IsOn && !S.LiveApplyUndervolt && !await ConfirmLiveUndervoltAsync())
+        {
+            _loading = true;
+            try { LiveUndervoltToggle.IsOn = false; }
+            finally { _loading = false; }
+            return;
+        }
+
+        Toggle_Changed(sender, e);
+    }
+
+    private async Task<bool> ConfirmLiveUndervoltAsync()
+    {
+        var red = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xE8, 0x4A, 0x4A));
+        var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+        title.Children.Add(new FontIcon { Glyph = "\uE7BA", FontSize = 34, Foreground = red });
+        title.Children.Add(new TextBlock
+        {
+            Text = L("Settings.LiveWarnTitle"),
+            FontSize = 28,
+            FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+            Foreground = red,
+            VerticalAlignment = VerticalAlignment.Center
+        });
+
+        var ack = new CheckBox { Content = L("Settings.LiveWarnAck") };
+        var body = new StackPanel { Spacing = 16, MaxWidth = 540 };
+        body.Children.Add(new TextBlock { Text = L("Settings.LiveWarnBody"), TextWrapping = TextWrapping.Wrap, FontSize = 15 });
+        body.Children.Add(ack);
+
+        var dlg = new ContentDialog
+        { RequestedTheme = ThemeService.Element,
+            XamlRoot = XamlRoot,
+            Title = title,
+            Content = body,
+            PrimaryButtonText = L("Settings.LiveWarnEnable"),
+            CloseButtonText = L("Common.Cancel"),
+            DefaultButton = ContentDialogButton.Close,
+            IsPrimaryButtonEnabled = false
+        };
+        ack.Checked += (_, _) => dlg.IsPrimaryButtonEnabled = true;
+        ack.Unchecked += (_, _) => dlg.IsPrimaryButtonEnabled = false;
+        return await ThemeService.ShowAsync(dlg) == ContentDialogResult.Primary;
     }
 
     private void Language_Changed(object sender, SelectionChangedEventArgs e)
@@ -113,41 +329,19 @@ public sealed partial class SettingsPage : Page
         DispatcherQueue.TryEnqueue(() => App.Localization.LoadLanguage(lang));
     }
 
+    private void Theme_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || ThemeCombo.SelectedItem is not ComboBoxItem { Tag: AppTheme theme }) return;
+        S.Theme = (int)theme;
+        App.Settings.Save();
+        ThemeService.Refresh();
+    }
+
     private void ApplyMode_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (_loading || ApplyModeCombo.SelectedItem is not ComboBoxItem { Tag: ApplyMode m }) return;
         S.GraphicsApplyMode = m;
         App.Settings.Save();
-    }
-
-    private void OverlaySeconds_Changed(NumberBox sender, NumberBoxValueChangedEventArgs args)
-    {
-        if (_loading) return;
-        if (double.IsNaN(sender.Value)) { sender.Value = 3; return; }
-        S.OverlaySeconds = Math.Clamp(sender.Value, 1, 30);
-        App.Settings.Save();
-    }
-
-    private void OverlayCorner_Changed(object sender, SelectionChangedEventArgs e)
-    {
-        if (_loading || OverlayCornerCombo.SelectedItem is not ComboBoxItem { Tag: int c }) return;
-        S.OverlayCorner = c;
-        App.Settings.Save();
-        ShowOverlayPreview();
-    }
-
-    private void OverlayTest_Click(object sender, RoutedEventArgs e) => ShowOverlayPreview();
-
-    private static void ShowOverlayPreview()
-    {
-        var items = new List<OverlayItem>
-        {
-            new("Anti-Lag", L("Common.On"), true),
-            new("AFMF", L("Common.On"), true),
-            new("FRTC", "120 fps", true),
-            new("Radeon Chill", L("Common.Off"), false),
-        };
-        OverlayService.Shared.Show(L("Notify.Title", "Red Control Utility"), items, S.OverlaySeconds, S.OverlayCorner);
     }
 
     private void Overheat_Changed(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
@@ -175,14 +369,12 @@ public sealed partial class SettingsPage : Page
         S.AdvancedMode = AdvancedToggle.IsOn;
         S.AutoRevertTuning = AutoRevertToggle.IsOn;
         S.LiveApplyUndervolt = LiveUndervoltToggle.IsOn;
-        S.ApplyProfileOnStartup = ApplyOnStartupToggle.IsOn;
+        S.MinimizeToTray = MinimizeToTrayToggle.IsOn;
         S.PerAppProfilesEnabled = PerAppToggle.IsOn;
-        S.RestoreOnAppExit = RestoreToggle.IsOn;
         S.AutoResetOnInstability = AutoResetToggle.IsOn;
         S.OverheatWarn = OverheatToggle.IsOn;
         S.OverheatAlwaysOn = OverheatAlwaysToggle.IsOn;
         RefreshOverheatUi();
-        S.NotifyOnProfile = NotifyToggle.IsOn;
         S.CheckForUpdates = AutoUpdateToggle.IsOn;
         S.StartMinimized = StartMinimizedToggle.IsOn;
 
@@ -212,7 +404,7 @@ public sealed partial class SettingsPage : Page
         S.GpuIndex = idx;
         App.Settings.Save();
         App.Hardware.SelectGpu(idx);
-        DiagBox.Text = App.Hardware.BuildDiagnostics();
+        LoadDiagnosticsAsync();
         Show(StatusBar, InfoBarSeverity.Success, L("Settings.GpuChanged"));
     }
 
@@ -226,6 +418,7 @@ public sealed partial class SettingsPage : Page
     private async void Reinit_Click(object sender, RoutedEventArgs e)
     {
         App.Engine.Stop();
+        FaultStore.Clear();
         await Task.Run(() => App.Hardware.Initialize(S.Backend, S.GpuIndex));
         App.RestartEngine();
         Load();
@@ -260,8 +453,7 @@ public sealed partial class SettingsPage : Page
             var answer = await ConfirmAsync(XamlRoot, L("Update.Available", v), L("Update.Confirm", v), L("Update.Download"), L("Common.Cancel"));
             if (answer != ContentDialogResult.Primary) return;
 
-            var (ok, message) = await UpdateService.InstallAsync(newer);
-            Show(StatusBar, ok ? InfoBarSeverity.Success : InfoBarSeverity.Error, ok ? L("Update.Started") : L("Update.Failed"), ok ? string.Empty : message);
+            await RunUpdateAsync(XamlRoot, newer);
         }
         finally
         {
@@ -277,12 +469,30 @@ public sealed partial class SettingsPage : Page
         Show(StatusBar, InfoBarSeverity.Success, L("Settings.ShaderCleared", n, r.Succeeded() ? L("Common.Yes") : L("Common.No")));
     }
 
-    private void CopyDiag_Click(object sender, RoutedEventArgs e)
+    private async void CopyDiag_Click(object sender, RoutedEventArgs e)
     {
+        string text;
+        try { text = await Task.Run(() => App.Hardware.BuildDiagnostics()); }
+        catch (Exception ex) { text = ex.Message; }
         var dp = new Windows.ApplicationModel.DataTransfer.DataPackage();
-        dp.SetText(App.Hardware.BuildDiagnostics());
+        dp.SetText(text);
         Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(dp);
         Show(StatusBar, InfoBarSeverity.Success, L("Settings.Copied"));
+    }
+
+    private async void Report_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            string path = await Task.Run(() => ReportService.Create(App.Hardware.BuildDiagnostics()));
+            Process.Start(new ProcessStartInfo { FileName = "explorer.exe", Arguments = $"/select,\"{path}\"", UseShellExecute = true });
+            Show(StatusBar, InfoBarSeverity.Success, L("Settings.ReportDone"), path);
+        }
+        catch (Exception ex)
+        {
+            LogService.Error($"Report: {ex.Message}");
+            Show(StatusBar, InfoBarSeverity.Error, L("Settings.ReportFailed"), ex.Message);
+        }
     }
 
     private void OpenLogs_Click(object sender, RoutedEventArgs e)

@@ -16,10 +16,19 @@ public partial class App : Application
     public static SensorService Sensors { get; private set; } = null!;
     public static AppProfileEngine Engine { get; private set; } = null!;
     public static StabilityWatchdog Stability { get; } = new();
+    public static DisplayPersistenceService DisplayPersistence { get; } = new();
+    public static TuningPersistenceService TuningPersistence { get; } = new();
     public static OverheatMonitor Overheat { get; } = new();
     public static UtilityProfile CurrentProfile { get; set; } = new();
     public static Window? MainWindowInstance { get; private set; }
+    public static DailyMetricsService DailyMetrics { get; } = new();
+    public static ProfileLibraryService Library { get; } = new();
     public static bool RecoveredFromCrash { get; private set; }
+    public static bool SafeMode { get; private set; }
+    public static bool ArchMismatchPending { get; private set; }
+    public static GpuArchitecture LoadedArchitecture { get; private set; }
+    public static string LoadedGpuModel { get; private set; } = string.Empty;
+    public static event Action? ArchResolved;
     public static event Action? ModeChanged;
     public static void RaiseModeChanged() => ModeChanged?.Invoke();
 
@@ -31,19 +40,42 @@ public partial class App : Application
             LogService.Error($"Exceção não tratada: {e.Exception}");
             e.Handled = true;
         };
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => LogService.Error($"Exceção fatal: {e.ExceptionObject}");
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            LogService.Error($"Exceção em tarefa: {e.Exception}");
+            e.SetObserved();
+        };
 
         Settings.Load();
         var s = Settings.Current;
         Localization.LoadLanguage(string.IsNullOrEmpty(s.Language) ? LocalizationService.DetectSystemLanguage() : s.Language);
 
+        string[] startArgs = Environment.GetCommandLineArgs();
+        SafeMode = startArgs.Any(a => string.Equals(a, "--safe", StringComparison.OrdinalIgnoreCase));
+        bool oneShot = startArgs.Any(a => string.Equals(a, "--apply", StringComparison.OrdinalIgnoreCase) || string.Equals(a, "--launch", StringComparison.OrdinalIgnoreCase));
+        if (!oneShot && !SingleInstance.Acquire(startArgs.Any(a => string.Equals(a, "--restarted", StringComparison.OrdinalIgnoreCase)) ? 10000 : 1500))
+        {
+            SingleInstance.NotifyExisting();
+            Environment.Exit(0);
+        }
+
         Hardware.Initialize(s.Backend, s.GpuIndex);
         Sensors = new SensorService(Hardware);
 
-        CurrentProfile = Profiles.LoadProfile(AppPaths.ProfileFile) ?? new UtilityProfile();
-        CurrentProfile.GpuModel = Hardware.CurrentGpu.Name;
-        CurrentProfile.Architecture = Hardware.CurrentGpu.Architecture;
+        var loaded = Profiles.LoadProfile(AppPaths.ProfileFile);
+        CurrentProfile = loaded ?? new UtilityProfile();
+        var currentArch = Hardware.CurrentGpu.Architecture;
+        ArchMismatchPending = loaded != null && loaded.Architecture != GpuArchitecture.Unknown && currentArch != GpuArchitecture.Unknown && loaded.Architecture != currentArch;
+        LoadedArchitecture = CurrentProfile.Architecture;
+        LoadedGpuModel = CurrentProfile.GpuModel;
+        if (!ArchMismatchPending)
+        {
+            CurrentProfile.GpuModel = Hardware.CurrentGpu.Name;
+            CurrentProfile.Architecture = currentArch;
+        }
 
-        Engine = new AppProfileEngine(Hardware, () => CurrentProfile.Apps, () => Settings.Current.RestoreOnAppExit);
+        Engine = new AppProfileEngine(Hardware, () => CurrentProfile.Apps, () => CurrentProfile.GlobalGame);
     }
 
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
@@ -79,14 +111,19 @@ public partial class App : Application
 
         try { File.Delete(AppPaths.PendingFlag); } catch { }
         MainWindowInstance = new MainWindow();
+        SingleInstance.Listen(() => MainWindowInstance?.DispatcherQueue.TryEnqueue(() => (MainWindowInstance as MainWindow)?.BringToFront()));
+        if (MainWindowInstance is MainWindow themed) ThemeService.Apply(themed);
         MainWindowInstance.Closed += (_, _) =>
         {
             try
             {
                 Stability.Stop();
+                DisplayPersistence.Stop();
+                TuningPersistence.Stop();
                 Overheat.Stop();
                 Engine.Stop();
                 Sensors.Stop();
+                DailyMetrics.Stop();
                 SaveCurrentProfile();
                 Settings.Save();
             }
@@ -100,37 +137,144 @@ public partial class App : Application
             }
         };
 
-        MainWindowInstance.Activate();
-
-        bool minimized = cmd.Any(a => string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase)) || Settings.Current.StartMinimized && cmd.Any(a => string.Equals(a, "--startup", StringComparison.OrdinalIgnoreCase));
-        if (minimized && MainWindowInstance.AppWindow.Presenter is OverlappedPresenter p)
+        bool minimized = !SafeMode && (cmd.Any(a => string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase)) || Settings.Current.StartMinimized && cmd.Any(a => string.Equals(a, "--startup", StringComparison.OrdinalIgnoreCase)));
+        if (minimized && !RecoveredFromCrash && MainWindowInstance is MainWindow mw)
         {
-            p.Minimize();
+            if (Settings.Current.MinimizeToTray) mw.StartHidden();
+            else mw.StartMinimized();
+        }
+        else
+        {
+            MainWindowInstance.Activate();
         }
 
-        RestartEngine();
-        if (Settings.Current.GlobalFrtc && Hardware.AdlxAvailable) Hardware.ApplyGlobalFrtc(true, Settings.Current.GlobalFrtcFps);
+        if (!SafeMode) RestartEngine();
         Stability.Unstable += OnGpuUnstable;
         Stability.Start();
         Overheat.Start();
 
         if (Settings.Current.CheckForUpdates)
         {
-            _ = Task.Run(async () => await UpdateService.CheckAsync());
+            _ = Task.Run(async () =>
+            {
+                await UpdateService.CheckAsync();
+                await DriverCheckService.CheckAsync();
+                TrimIfHidden();
+            });
         }
 
-        if (Settings.Current.ApplyProfileOnStartup && !RecoveredFromCrash)
+        DailyMetrics.Load();
+        DailyMetrics.Start();
+
+        if (SafeMode)
         {
-            var profile = CurrentProfile;
-            var report = await Task.Run(() => ApplyProfile(profile));
-            LogService.Info($"Aplicar ao iniciar: {report.Summary}");
+            LogService.Warn("Safe mode: startup apply, persistence and per-app engine skipped.");
+            AppliesLogService.Record("safe mode", "none", "skipped");
+            TrimIfHidden();
+            return;
         }
+
+        bool persist = true;
+        if (!RecoveredFromCrash && !ArchMismatchPending)
+        {
+            persist = await StartupApplyAsync();
+        }
+        else if (ArchMismatchPending)
+        {
+            LogService.Warn($"Saved profile architecture {LoadedArchitecture} differs from the current GPU {Hardware.CurrentGpu.Architecture}: waiting for the user.");
+        }
+
+        TrimIfHidden();
+        _ = Task.Run(() => DisplayPersistence.Reapply(true));
+        DisplayPersistence.Start();
+        if (persist) TuningPersistence.Start();
+        else LogService.Info("Tuning persistence stopped until the next restart.");
     }
 
-    private static bool HasTuning(TuningSettings t) =>
-        t.GpuMinMhz != null || t.GpuMaxMhz != null || t.VoltageMv != null || t.PowerLimitPercent != null ||
-        t.VramMaxMhz != null || t.VramTiming != null || t.FanCurve is { Count: > 0 } || t.VfStates is { Count: > 0 } ||
-        !string.IsNullOrEmpty(t.Preset);
+    private static async Task<bool> StartupApplyAsync()
+    {
+        var profile = CurrentProfile;
+        string current = Hardware.CurrentGpu.DriverVersion ?? string.Empty;
+        string last = Settings.Current.LastKnownDriverVersion ?? string.Empty;
+        bool driverChanged = current.Length > 0 && last.Length > 0 && !string.Equals(current, last, StringComparison.OrdinalIgnoreCase) && profile.Tuning.HasValues();
+        if (current.Length > 0 && !string.Equals(current, last, StringComparison.OrdinalIgnoreCase))
+        {
+            Settings.Current.LastKnownDriverVersion = current;
+            Settings.Save();
+        }
+
+        await Task.Run(() => { if (Hardware.Caps.Tuning.AnyTuning) Hardware.ReadTuning(); });
+
+        if (driverChanged)
+        {
+            LogService.Info($"Driver changed from {last} to {current}.");
+            bool yes = MainWindowInstance is MainWindow w &&
+                       await w.AskWhenReadyAsync(UiHelper.L("DriverUpdated.Title"), UiHelper.L("DriverUpdated.Text", last, current), UiHelper.L("Common.Yes"), UiHelper.L("Common.No"));
+            if (!yes)
+            {
+                AppliesLogService.Record("driver update", $"{last} -> {current}", "profile not reapplied");
+                return false;
+            }
+        }
+
+        var report = await Task.Run(() => ApplyProfile(profile, driverChanged ? "driver update reapply" : "startup"));
+        LogService.Info($"Aplicar ao iniciar: {report.Summary}");
+        return true;
+    }
+
+    public static void ResolveArchitecture(string choice)
+    {
+        if (!ArchMismatchPending) return;
+        var gpu = Hardware.CurrentGpu;
+        string oldName = LoadedArchitecture.ToString().ToLowerInvariant();
+        try
+        {
+            if (choice == "keep")
+            {
+                string backup = Path.Combine(AppPaths.DataDir, $"profile.{oldName}.json");
+                File.Copy(AppPaths.ProfileFile, backup, true);
+                CurrentProfile = new UtilityProfile();
+                AppliesLogService.Record("profile architecture", $"kept as profile.{oldName}.json", "new profile");
+            }
+            else if (choice == "reset")
+            {
+                CurrentProfile.Tuning = new TuningSettings();
+                AppliesLogService.Record("profile architecture", "tuning cleared", "apps kept");
+            }
+            else
+            {
+                AppliesLogService.Record("profile architecture", $"{oldName} -> {gpu.Architecture}", "applying anyway");
+            }
+
+            CurrentProfile.GpuModel = gpu.Name;
+            CurrentProfile.Architecture = gpu.Architecture;
+            ArchMismatchPending = false;
+            SaveCurrentProfile();
+        }
+        catch (Exception ex)
+        {
+            LogService.Error($"Resolve architecture: {ex.Message}");
+            ArchMismatchPending = false;
+        }
+
+        ArchResolved?.Invoke();
+        if (choice == "apply") _ = Task.Run(() => ApplyProfile(CurrentProfile, "architecture apply anyway"));
+        RestartEngine();
+    }
+
+    public static void TrimIfHidden()
+    {
+        try
+        {
+            MainWindowInstance?.DispatcherQueue.TryEnqueue(() =>
+            {
+                if (MainWindowInstance?.AppWindow.IsVisible != true) MemoryService.Trim();
+            });
+        }
+        catch
+        {
+        }
+    }
 
     private static void OnGpuUnstable(string what)
     {
@@ -138,7 +282,7 @@ public partial class App : Application
         {
             LogService.Warn($"Instabilidade da GPU detectada ({what}).");
             if (!Settings.Current.AutoResetOnInstability) return;
-            bool hadTuning = HasTuning(CurrentProfile.Tuning);
+            bool hadTuning = CurrentProfile.Tuning.HasValues();
             if (!hadTuning) return;
 
             Hardware.Initialize(Settings.Current.Backend, Settings.Current.GpuIndex);
@@ -170,12 +314,12 @@ public partial class App : Application
 
     public static void RestartEngine()
     {
-        bool want = Settings.Current.PerAppProfilesEnabled && Hardware.AdlxAvailable && CurrentProfile.Apps.Any(a => a.Enabled);
+        bool want = !SafeMode && !ArchMismatchPending && Settings.Current.PerAppProfilesEnabled && Hardware.AdlxAvailable && CurrentProfile.Apps.Any(a => a.Enabled);
         if (want && !Engine.IsRunning) Engine.Start();
         else if (!want && Engine.IsRunning) Engine.Stop();
     }
 
-    public static ApplyReport ApplyProfile(UtilityProfile p)
+    public static ApplyReport ApplyProfile(UtilityProfile p, string operation = "profile")
     {
         var all = new ApplyReport();
 
@@ -185,18 +329,14 @@ public partial class App : Application
         }
 
         var t = p.Tuning;
-        bool hasTuning = t.GpuMinMhz != null || t.GpuMaxMhz != null || t.VoltageMv != null || t.PowerLimitPercent != null ||
-                         t.VramMaxMhz != null || t.VramTiming != null || t.ZeroRpm != null || t.FanCurve is { Count: > 0 } ||
-                         t.VfStates is { Count: > 0 } || !string.IsNullOrEmpty(t.Preset);
-        if (hasTuning && Hardware.Caps.Tuning.AnyTuning)
+        if (t.HasValues() && Hardware.Caps.Tuning.AnyTuning)
         {
-            foreach (var i in Hardware.ApplyTuning(t).Items) all.Items.Add(i);
+            foreach (var i in Hardware.ApplyTuning(t, operation).Items) all.Items.Add(i);
         }
 
         try
         {
-            if (p.ColorProfile == "Custom") DisplayColor.ApplyCustomColor(p.CustomGamma, p.CustomRed, p.CustomGreen, p.CustomBlue);
-            else if (p.ColorProfile != "Default") DisplayColor.ApplyColorProfile(p.ColorProfile);
+            DisplayPersistenceService.ApplyColor(p);
         }
         catch (Exception ex)
         {
@@ -207,22 +347,53 @@ public partial class App : Application
         return all;
     }
 
+    public static async Task<ApplyReport> SwitchProfileAsync(string id)
+    {
+        if (ArchMismatchPending)
+        {
+            ArchMismatchPending = false;
+            ArchResolved?.Invoke();
+        }
+
+        var target = Library.Activate(id);
+        if (target == null) return new ApplyReport();
+        if (target.Architecture == GpuArchitecture.Unknown || target.GpuModel.Length == 0)
+        {
+            target.Architecture = Hardware.CurrentGpu.Architecture;
+            target.GpuModel = Hardware.CurrentGpu.Name;
+            SaveCurrentProfile();
+        }
+
+        AppliesLogService.Record("profile switch", target.ProfileName, "activated");
+        RestartEngine();
+        return await Task.Run(() =>
+        {
+            if (!target.Tuning.HasValues() && Hardware.Caps.Tuning.AnyTuning)
+            {
+                var reset = Hardware.ResetTuningToFactory();
+                var report = ApplyProfile(target, "profile switch");
+                report.Add("Tuning", reset);
+                return report;
+            }
+
+            return ApplyProfile(target, "profile switch");
+        });
+    }
+
     public static UtilityProfile CaptureProfile()
     {
         var p = CurrentProfile;
         p.GpuModel = Hardware.CurrentGpu.Name;
         p.Architecture = Hardware.CurrentGpu.Architecture;
-        if (Hardware.AdlxAvailable)
-        {
-            p.Graphics = Hardware.ReadGraphics();
-            if (Hardware.Caps.Tuning.AnyTuning) p.Tuning = Hardware.ReadTuning();
-        }
+        if (Hardware.AdlxAvailable) p.Graphics = Hardware.ReadGraphics();
+        if (Hardware.Caps.Tuning.AnyTuning) p.Tuning = Hardware.ReadTuning();
 
         return p;
     }
 
     public static void SaveCurrentProfile()
     {
+        if (SettingsService.Frozen) return;
         try
         {
             File.WriteAllText(AppPaths.ProfileFile, System.Text.Json.JsonSerializer.Serialize(CurrentProfile, Json.Options));

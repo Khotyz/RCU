@@ -9,6 +9,9 @@ public sealed class HardwareService : IDisposable
 {
     private AdlxSession? _session;
     private AdlLegacySession? _adl;
+    private AdlLegacySession? _overdrive;
+    private TuningCapabilities _adlxTuning = new();
+    private readonly object _tuningLock = new();
     private readonly List<GpuInfo> _gpus = new();
 
     public GpuInfo CurrentGpu { get; private set; } = new();
@@ -16,7 +19,8 @@ public sealed class HardwareService : IDisposable
     public IReadOnlyList<GpuInfo> AllGpus => _gpus;
     public bool AdlxAvailable => _session != null;
     public bool LegacySensors => _adl != null;
-    public string BackendName => _session?.BackendName ?? (_adl != null ? UiHelper.L("Backend.LegacyAdl") : UiHelper.L("Backend.ReadOnly"));
+    public string BackendName => _session?.BackendName ?? (_overdrive != null ? "AMD Display Library Overdrive N" :
+        _adl != null ? UiHelper.L("Backend.LegacyAdl") : UiHelper.L("Backend.ReadOnly"));
     public string AdlxVersion => _session?.AdlxVersion ?? string.Empty;
     public string InitReport { get; private set; } = string.Empty;
 
@@ -26,18 +30,27 @@ public sealed class HardwareService : IDisposable
 
     public void Initialize(AdlxBackendKind kind, int gpuIndex)
     {
+        lock (_tuningLock) InitializeCore(kind, gpuIndex);
+        Reinitialized?.Invoke();
+    }
+
+    private void InitializeCore(AdlxBackendKind kind, int gpuIndex)
+    {
         _session?.Dispose();
         _session = null;
         _adl?.Dispose();
         _adl = null;
+        Adl.DriverFsrService.ClearCache();
+        CloseOverdrive();
         _gpus.Clear();
         TuningBaseline = null;
+        DriverBaselineService.ResetCapture();
 
         try
         {
             _session = AdlxSession.Open(kind, out string report);
             InitReport = report;
-            LogService.Info($"ADLX init ({kind}):{Environment.NewLine}{report}");
+            if (_session == null) LogService.Info($"ADLX init ({kind}):{Environment.NewLine}{report}");
         }
         catch (Exception ex)
         {
@@ -48,20 +61,46 @@ public sealed class HardwareService : IDisposable
         if (_session != null)
         {
             _gpus.AddRange(_session.Gpus);
-            SelectGpu(Math.Clamp(gpuIndex, 0, Math.Max(0, _gpus.Count - 1)), notify: false);
+            SelectGpuCore(gpuIndex);
             LogService.Info($"ADLX OK via {_session.BackendName} (v{_session.AdlxVersion}). GPU: {CurrentGpu.Name} | {CurrentGpu.ArchitectureText} | DevID {CurrentGpu.DeviceId}");
         }
         else
         {
             LoadFallback();
-            LogService.Warn($"Sem ADLX. Fallback: {CurrentGpu.Name} | {CurrentGpu.ArchitectureText}");
+            RefreshCapabilities();
+            LogService.Warn($"ADLX unavailable. Fallback: {CurrentGpu.Name} | {CurrentGpu.ArchitectureText}");
         }
 
+        RefreshLegacySensors(CurrentGpu.Index);
+        LogCompat(true);
+    }
+
+    private void LogCompat(bool append)
+    {
+        try
+        {
+            if (_session == null) return;
+            string report = _session.CompatReport(Caps.Graphics);
+            if (append) InitReport += (InitReport.Length > 0 ? Environment.NewLine : string.Empty) + report;
+            LogService.Info(report);
+        }
+        catch (Exception ex)
+        {
+            LogService.Warn($"ADLX compatibility report: {ex.Message}");
+        }
+    }
+
+    private void RefreshLegacySensors(int gpuIndex)
+    {
+        _adl?.Dispose();
+        _adl = null;
         if (_session == null || !Caps.MetricsAvailable)
         {
             try
             {
-                _adl = AdlLegacySession.Open(gpuIndex, out string adlReport);
+                _adl = CurrentGpu.Architecture == GpuArchitecture.Polaris
+                    ? AdlLegacySession.OpenForGpu(CurrentGpu, _session?.GetPciLocation(), out string adlReport)
+                    : AdlLegacySession.Open(gpuIndex, out adlReport);
                 InitReport += (InitReport.Length > 0 ? Environment.NewLine : string.Empty) + adlReport;
                 LogService.Info(adlReport);
                 if (_adl != null && _adl.ReadMetrics().Valid) Caps.MetricsAvailable = true;
@@ -72,25 +111,37 @@ public sealed class HardwareService : IDisposable
                 LogService.Error($"ADL: {ex.Message}");
             }
         }
+    }
 
+    public void SelectGpu(int index)
+    {
+        lock (_tuningLock)
+        {
+            if (_session == null || _gpus.Count == 0) return;
+            SelectGpuCore(index);
+            RefreshLegacySensors(CurrentGpu.Index);
+            LogCompat(false);
+        }
         Reinitialized?.Invoke();
     }
 
-    public void SelectGpu(int index, bool notify = true)
+    private void SelectGpuCore(int index)
     {
         if (_session == null || _gpus.Count == 0) return;
         index = Math.Clamp(index, 0, _gpus.Count - 1);
         _session.SelectGpu(index);
         CurrentGpu = _gpus[index];
         TuningBaseline = null;
+        DriverBaselineService.ResetCapture();
 
         var (arch, chip) = GpuArchitectureDetector.Detect(CurrentGpu.DeviceId, CurrentGpu.PnpString, CurrentGpu.Name);
         CurrentGpu.Architecture = arch;
         CurrentGpu.ChipName = chip;
+        _session.Architecture = arch;
+        _session.LoadFaults($"{System.Reflection.Assembly.GetExecutingAssembly().GetName().Version}|{_session.AdlxVersion}|{CurrentGpu.DeviceId}");
         DriverInfoService.Enrich(CurrentGpu);
 
         RefreshCapabilities();
-        if (notify) Reinitialized?.Invoke();
     }
 
     private void RefreshCapabilities()
@@ -102,14 +153,62 @@ public sealed class HardwareService : IDisposable
             PatchEnhancedSyncCaps(g, gs);
             PatchUmdCaps(g, gs);
             caps.Graphics = g;
-            caps.Tuning = _session.QueryTuningCapabilities();
             var (sup, en) = _session.ReadSam();
             caps.SamSupported = sup;
             caps.SamEnabled = en;
             caps.MetricsAvailable = _session.ReadMetrics().Valid;
         }
 
+        CloseOverdrive();
+        bool polaris = CurrentGpu.Architecture == GpuArchitecture.Polaris;
+        _adlxTuning = _session?.QueryTuningCapabilities(polaris) ?? new();
+        if (polaris)
+        {
+            bool needFan = !_adlxTuning.FanCurveSupported && !_adlxTuning.FanMinRpmRange.IsValid && !_adlxTuning.FanTargetRpmRange.IsValid;
+            _overdrive = AdlLegacySession.OpenOverdriveN(CurrentGpu, _session?.GetPciLocation(),
+                _adlxTuning.GfxMode == GfxTuningMode.None, needFan, !_adlxTuning.VramFreqSupported, !_adlxTuning.PowerSupported);
+        }
+        caps.Tuning = MergeTuningCapabilities();
         Caps = caps;
+    }
+
+    private void CloseOverdrive()
+    {
+        _overdrive?.Dispose();
+        _overdrive = null;
+    }
+
+    private TuningCapabilities MergeTuningCapabilities()
+    {
+        var caps = _adlxTuning.Copy();
+        if (_overdrive == null) return caps;
+        var legacy = _overdrive.OverdriveTuning;
+        caps.AtFactoryKnown = false;
+        if (legacy.GfxMode == GfxTuningMode.StateList)
+        {
+            caps.GfxMode = legacy.GfxMode;
+            caps.StateFreqRange = legacy.StateFreqRange;
+            caps.StateVoltageRange = legacy.StateVoltageRange;
+        }
+        if (legacy.VramFreqSupported)
+        {
+            caps.VramSupported = true;
+            caps.VramFreqSupported = true;
+            caps.VramFreqRange = legacy.VramFreqRange;
+        }
+        if (legacy.PowerSupported)
+        {
+            caps.PowerSupported = true;
+            caps.PowerRange = legacy.PowerRange;
+            caps.PowerDefault = legacy.PowerDefault;
+        }
+        if (legacy.FanSupported)
+        {
+            caps.FanSupported = true;
+            caps.FanMinRpmRange = legacy.FanMinRpmRange;
+            caps.FanTargetRpmRange = legacy.FanTargetRpmRange;
+        }
+        return caps;
     }
 
     private void LoadFallback()
@@ -135,10 +234,22 @@ public sealed class HardwareService : IDisposable
 
     public MetricsSnapshot ReadMetrics()
     {
-        var m = _session?.ReadMetrics();
-        if (m is { Valid: true }) return m;
-        if (_adl != null) return _adl.ReadMetrics();
-        return m ?? new MetricsSnapshot { Valid = false, Error = UiHelper.L("Err.AdlxUnavailable") };
+        lock (_tuningLock)
+        {
+            var metrics = _session?.ReadMetrics();
+            if (metrics is { Valid: true }) return metrics;
+            return _adl?.ReadMetrics() ?? metrics ?? new MetricsSnapshot { Error = UiHelper.L("Err.AdlxUnavailable") };
+        }
+    }
+
+    public int? ReadFps()
+    {
+        lock (_tuningLock) return _session?.ReadFps();
+    }
+
+    public void SetFpsTracking(bool on)
+    {
+        lock (_tuningLock) _session?.SetFpsTracking(on);
     }
 
     private static ApplyReport Unavailable(string feature)
@@ -187,7 +298,7 @@ public sealed class HardwareService : IDisposable
         try
         {
             var a = _session.ReadGraphics(out _);
-            LogService.Info($"Estado 3D após aplicar: AntiLag={a.AntiLag} AFMF={a.Afmf} FSR={a.Fsr} Chill={a.Chill} " +
+            if (!report.AllOk) LogService.Info($"Estado 3D após aplicar: AntiLag={a.AntiLag} AFMF={a.Afmf} FSR={a.Fsr} Chill={a.Chill} " +
                             $"FRTC={a.Frtc}/{a.FrtcFps} RIS={a.ImageSharpening}/{a.ImageSharpeningLevel} RSR={a.Rsr} " +
                             $"EnhSync={a.EnhancedSync} Boost={a.Boost} VSync={a.VSyncMode}");
         }
@@ -249,13 +360,6 @@ public sealed class HardwareService : IDisposable
         report.Add(name, r.Ok ? AdlxResult.Ok : AdlxResult.Fail);
     }
 
-    public (bool Ok, string Message) ApplyGlobalFrtc(bool enable, int fps)
-    {
-        var r = Adl.DriverFsrService.SetFrtc(enable, fps, CurrentGpu.Index);
-        LogService.Info($"FRTC global: {(r.Ok ? "ok" : "falhou")} - {r.Message}");
-        return r;
-    }
-
     public AdlxResult ResetDriverShaderCache() => _session?.ResetShaderCache() ?? AdlxResult.Unavailable;
 
     public AdlxResult SetSam(bool enabled)
@@ -274,39 +378,85 @@ public sealed class HardwareService : IDisposable
 
     public TuningSettings ReadTuning()
     {
-        if (_session == null) return new TuningSettings();
-        var s = _session.ReadTuning(Caps.Tuning);
-        TuningBaseline ??= s.Clone();
-        return s;
+        lock (_tuningLock)
+        {
+            var settings = _session?.ReadTuning(_adlxTuning) ?? new TuningSettings();
+            _overdrive?.ReadOverdriveTuning(settings);
+            TuningBaseline ??= settings.Clone();
+            DriverBaselineService.CaptureOnce(settings, CurrentGpu);
+            return settings;
+        }
     }
 
-    public ApplyReport ApplyTuning(TuningSettings s) =>
-        _session?.ApplyTuning(s, Caps.Tuning) ?? Unavailable("Tuning");
+    public ApplyReport ApplyTuning(TuningSettings settings, string operation = "apply")
+    {
+        lock (_tuningLock)
+        {
+            if (!Caps.Tuning.AnyTuning) return Unavailable("Tuning");
+            UiHelper.LastTuningApplyUtc = DateTime.UtcNow;
+            var report = _session?.ApplyTuning(settings, _adlxTuning) ?? new ApplyReport();
+            _overdrive?.ApplyOverdriveTuning(settings, report);
+            UiHelper.LastTuningApplyUtc = DateTime.UtcNow;
+            AppliesLogService.RecordApply(operation, settings, report);
+            return report;
+        }
+    }
+
+    public bool LastResetFailed { get; private set; }
 
     public AdlxResult ResetTuningToFactory()
     {
-        if (_session == null) return AdlxResult.Unavailable;
-        var r = _session.ResetTuningToFactory();
-        if (r.Succeeded())
+        lock (_tuningLock)
         {
-            Caps.Tuning = _session.QueryTuningCapabilities();
+            if (!Caps.Tuning.AnyTuning) return AdlxResult.Unavailable;
+            LastResetFailed = false;
+            var adlxResult = _adlxTuning.AnyTuning ? _session!.ResetTuningToFactory() : AdlxResult.Ok;
+            var legacyResult = _overdrive?.ResetOverdriveTuning() ?? AdlxResult.Ok;
+            var failure = !adlxResult.Succeeded() ? adlxResult : !legacyResult.Succeeded() ? legacyResult : AdlxResult.Ok;
+            if (!failure.Succeeded())
+            {
+                LastResetFailed = true;
+                AppliesLogService.RecordReset("reset", false, failure.Describe());
+                return failure;
+            }
+
+            TuningBaseline = null;
+            _adlxTuning = _session?.QueryTuningCapabilities(CurrentGpu.Architecture == GpuArchitecture.Polaris) ?? new();
+            Caps.Tuning = MergeTuningCapabilities();
+            AppliesLogService.RecordReset("reset", true, string.Empty);
+            return AdlxResult.Ok;
+        }
+    }
+
+    public ApplyReport RestoreLastKnownGood()
+    {
+        var baseline = DriverBaselineService.Load();
+        if (baseline == null || !baseline.Tuning.HasValues()) return Unavailable("Baseline");
+        var report = ApplyTuning(baseline.Tuning, "restore baseline");
+        if (report.AnyOk)
+        {
+            LastResetFailed = false;
+            App.CurrentProfile.Tuning = baseline.Tuning.Clone();
+            App.SaveCurrentProfile();
         }
 
-        return r;
+        return report;
     }
 
     private List<DisplayInfo> _displayCache = new();
 
-    public List<DisplayInfo> ReadDisplays()
+    public List<DisplayInfo> ReadDisplays(bool log = true, bool light = false)
     {
         var list = _session?.ReadDisplays() ?? new List<DisplayInfo>();
-        MergeAdlFreeSync(list);
+        bool adlxComplete = light && list.Count > 0 && list.All(d => d.Caps.FreeSync && d.Caps.GpuScaling);
+        if (!adlxComplete) MergeAdlFreeSync(list, log);
         _displayCache = list;
-        LogService.Info($"Monitores pelo ADLX: {list.Count}" + string.Concat(list.Select(d =>
+        if (adlxComplete) return list;
+        if (log) LogService.InfoChanged("mon-adlx", $"Monitores pelo ADLX: {list.Count}" + string.Concat(list.Select(d =>
             $" | [{d.Index}] {d.Name}: FreeSync={d.Caps.FreeSync} VSR={d.Caps.Vsr} Escala={d.Caps.GpuScaling}")));
 
         var adl = Adl.DriverFsrService.ListDisplays(CurrentGpu.Index);
-        LogService.Info($"Monitores pelo ADL: {adl.Count}" + string.Concat(adl.Select(d =>
+        if (log) LogService.InfoChanged("mon-adl", $"Monitores pelo ADL: {adl.Count}" + string.Concat(adl.Select(d =>
             $" | {d.Logical} '{d.Name}': escala suporte={d.ScalingSupported} ligada={d.ScalingOn}")));
 
         if (list.Count == 0)
@@ -336,10 +486,10 @@ public sealed class HardwareService : IDisposable
         return list;
     }
 
-    private void MergeAdlFreeSync(List<DisplayInfo> list)
+    private void MergeAdlFreeSync(List<DisplayInfo> list, bool log)
     {
         if (list.Count == 0) return;
-        var fs = Adl.DriverFsrService.ReadFreeSync(CurrentGpu.Index);
+        var fs = Adl.DriverFsrService.ReadFreeSync(CurrentGpu.Index, log);
         if (fs.Count == 0) return;
         for (int i = 0; i < list.Count; i++)
         {
@@ -440,12 +590,13 @@ public sealed class HardwareService : IDisposable
         sb.AppendLine($"{UiHelper.L("Diag.Date")}: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
         sb.AppendLine($"{UiHelper.L("Diag.Os")}: {Environment.OSVersion} | {UiHelper.L("Diag.Process64")}: {Environment.Is64BitProcess}");
         sb.AppendLine($"Backend ADLX: {BackendName} (v{AdlxVersion})");
+        sb.AppendLine($"Driver check: {DriverCheckService.LastStatus}");
         sb.AppendLine();
         sb.AppendLine("--- "+UiHelper.L("Diag.Init")+" ---");
         sb.AppendLine(InitReport);
         sb.AppendLine();
         sb.AppendLine("--- GPU ---");
-        foreach (var g in _gpus)
+        foreach (var g in _gpus.ToArray())
         {
             sb.AppendLine($"{(g.Index == CurrentGpu.Index ? "*" : " ")} [{g.Index}] {g.Name} | VEN {g.VendorId} DEV {g.DeviceId} REV {g.RevisionId} | {g.ArchitectureText} | VRAM {g.VramMb} MB {g.VramType} | driver {g.DriverVersion} | BIOS {g.BiosVersion}");
         }
@@ -467,20 +618,28 @@ public sealed class HardwareService : IDisposable
         if (_session != null)
         {
             sb.AppendLine("--- "+UiHelper.L("Diag.Upscalers")+" ---");
-            sb.AppendLine(_session.ProbeUpscalers());
+            try { sb.AppendLine(_session.ProbeUpscalers()); }
+            catch (Exception ex) { sb.AppendLine(ex.Message); }
         }
 
         var t = c.Tuning;
-        sb.AppendLine($"Tuning: GFX={t.GfxMode} Power={t.PowerSupported} Fan={t.FanSupported}({t.FanPointCount} pts, zeroRPM={t.ZeroRpmSupported}) VRAM={t.VramSupported}(freq={t.VramFreqSupported}, timing={t.VramTimingSupported}) Preset={t.PresetSupported}");
+        sb.AppendLine($"AMD Display Library Overdrive N: {_overdrive != null}");
+        sb.AppendLine($"Tuning: GFX={t.GfxMode} Power={t.PowerSupported} Fan={t.FanSupported}({t.FanPointCount} pts, zeroRPM={t.ZeroRpmSupported}) VRAM={t.VramSupported}(freq={t.VramFreqSupported}, timing={t.VramTimingSupported})");
         sb.AppendLine($"  {UiHelper.L("Diag.Ranges")}: minFreq={t.MinFreqRange} maxFreq={t.MaxFreqRange} volt={t.VoltageRange} power={t.PowerRange} vram={t.VramFreqRange}");
         return sb.ToString();
     }
 
     public void Dispose()
     {
-        _session?.Dispose();
-        _session = null;
-        _adl?.Dispose();
-        _adl = null;
+        lock (_tuningLock)
+        {
+            CloseOverdrive();
+            _session?.Dispose();
+            _session = null;
+            _adl?.Dispose();
+            _adl = null;
+            _adlxTuning = new();
+            Caps = new();
+        }
     }
 }

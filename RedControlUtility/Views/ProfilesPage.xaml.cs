@@ -27,6 +27,7 @@ public sealed partial class ProfilesPage : Page
     {
         base.OnNavigatedFrom(e);
         App.Localization.LanguageChanged -= Load;
+        CommitName();
         App.SaveCurrentProfile();
     }
 
@@ -39,12 +40,172 @@ public sealed partial class ProfilesPage : Page
         NameBox.Text = p.ProfileName;
         SummaryText.Text = L("Profiles.Summary", p.GpuModel, p.Architecture, p.Apps.Count);
         _loading = false;
+        BuildList();
     }
 
-    private void NameBox_TextChanged(object sender, TextChangedEventArgs e)
+    private void NameBox_LostFocus(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
-        App.CurrentProfile.ProfileName = NameBox.Text;
+        CommitName();
+        BuildList();
+    }
+
+    private void CommitName()
+    {
+        string name = NameBox.Text.Trim();
+        if (name.Length == 0 || App.Library.NameTaken(name, ProfileLibraryService.ActiveId))
+        {
+            NameBox.Text = App.CurrentProfile.ProfileName;
+            return;
+        }
+
+        if (name != App.CurrentProfile.ProfileName)
+        {
+            App.CurrentProfile.ProfileName = name;
+            App.SaveCurrentProfile();
+        }
+    }
+
+    private void BuildList()
+    {
+        ListHost.Children.Clear();
+        foreach (var entry in App.Library.List()) ListHost.Children.Add(BuildRow(entry));
+    }
+
+    private Border BuildRow(ProfileEntry entry)
+    {
+        var colors = ThemeService.Colors;
+        var card = new Border { Style = (Style)Application.Current.Resources["CardStyle"] };
+        if (entry.Active)
+        {
+            card.BorderBrush = ThemeService.AccentBrush();
+            card.BorderThickness = new Thickness(2);
+        }
+
+        var stack = new StackPanel { Spacing = 6 };
+        var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        head.Children.Add(new TextBlock { Text = entry.Profile.ProfileName, FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        if (entry.Active)
+        {
+            head.Children.Add(new Border
+            {
+                Background = ThemeService.AccentBrush(),
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(8, 1, 8, 2),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock { Text = L("Profiles.Active"), FontSize = 12, Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(colors.Window) }
+            });
+        }
+
+        stack.Children.Add(head);
+        stack.Children.Add(new TextBlock { Text = ProfileLibraryService.Summary(entry.Profile), Opacity = 0.75, TextWrapping = TextWrapping.Wrap });
+
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 2, 0, 0) };
+        if (!entry.Active) buttons.Children.Add(RowButton("Profiles.Activate", entry.Id, Activate_Click, true));
+        buttons.Children.Add(RowButton("Profiles.Rename", entry.Id, Rename_Click));
+        buttons.Children.Add(RowButton("Profiles.Duplicate", entry.Id, Duplicate_Click));
+        buttons.Children.Add(RowButton("Profiles.Export", entry.Id, Export_Click));
+        if (!entry.Active) buttons.Children.Add(RowButton("Profiles.Delete", entry.Id, Delete_Click));
+        stack.Children.Add(buttons);
+        card.Child = stack;
+        return card;
+    }
+
+    private static Button RowButton(string key, string id, RoutedEventHandler handler, bool accent = false)
+    {
+        var b = new Button { Content = L(key), Tag = id };
+        if (accent) b.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
+        b.Click += handler;
+        return b;
+    }
+
+    private async void Activate_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string id }) return;
+        try
+        {
+            var entry = App.Library.Find(id);
+            if (entry == null) return;
+            var now = App.Hardware.CurrentGpu.Architecture;
+            var arch = entry.Profile.Architecture;
+            if (arch != GpuArchitecture.Unknown && now != GpuArchitecture.Unknown && arch != now)
+            {
+                var answer = await ConfirmAsync(XamlRoot, L("Arch.Title"), L("Arch.Message", arch.DisplayName(), now.DisplayName()), L("Arch.Apply"), L("Common.Cancel"));
+                if (answer != ContentDialogResult.Primary) return;
+            }
+
+            CommitName();
+            var report = await App.SwitchProfileAsync(id);
+            Load();
+            ShowReport(StatusBar, report);
+        }
+        catch (Exception ex)
+        {
+            LogService.Error($"Activate profile: {ex.Message}");
+            Show(StatusBar, InfoBarSeverity.Error, L("Profiles.Failed"), ex.Message);
+        }
+    }
+
+    private async void Rename_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string id }) return;
+        var entry = App.Library.Find(id);
+        if (entry == null) return;
+        string? name = await PromptNameAsync(XamlRoot, L("Profiles.Rename"), entry.Profile.ProfileName, L("Common.Ok"), L("Common.Cancel"));
+        if (name == null) return;
+        if (!App.Library.Rename(id, name))
+        {
+            Show(StatusBar, InfoBarSeverity.Warning, L("Profiles.NameTaken"));
+            return;
+        }
+
+        Load();
+    }
+
+    private void Duplicate_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string id }) return;
+        try
+        {
+            CommitName();
+            string newId = App.Library.Duplicate(id);
+            Load();
+            string name = App.Library.Find(newId)?.Profile.ProfileName ?? string.Empty;
+            Show(StatusBar, InfoBarSeverity.Success, L("Profiles.Duplicated", name));
+        }
+        catch (Exception ex)
+        {
+            LogService.Error($"Duplicate profile: {ex.Message}");
+            Show(StatusBar, InfoBarSeverity.Error, L("Profiles.Failed"), ex.Message);
+        }
+    }
+
+    private async void Delete_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string id }) return;
+        var entry = App.Library.Find(id);
+        if (entry == null) return;
+        var answer = await ConfirmAsync(XamlRoot, L("Profiles.Delete"), L("Profiles.DeleteConfirm", entry.Profile.ProfileName), L("Profiles.Delete"), L("Common.Cancel"));
+        if (answer != ContentDialogResult.Primary) return;
+        App.Library.Delete(id);
+        Load();
+    }
+
+    private async void New_Click(object sender, RoutedEventArgs e)
+    {
+        string? name = await PromptNameAsync(XamlRoot, L("Profiles.New"), string.Empty, L("Common.Ok"), L("Common.Cancel"));
+        if (name == null) return;
+        try
+        {
+            App.Library.CreateBlank(name);
+            Load();
+            Show(StatusBar, InfoBarSeverity.Success, L("Profiles.Created", name), L("Profiles.CreatedHint"));
+        }
+        catch (Exception ex)
+        {
+            LogService.Error($"New profile: {ex.Message}");
+            Show(StatusBar, InfoBarSeverity.Error, L("Profiles.Failed"), ex.Message);
+        }
     }
 
     private async void Apply_Click(object sender, RoutedEventArgs e)
@@ -62,13 +223,17 @@ public sealed partial class ProfilesPage : Page
         Show(StatusBar, InfoBarSeverity.Success, L("Profiles.Captured"));
     }
 
-    private async void Export_Click(object sender, RoutedEventArgs e)
+    private void Export_Click(object sender, RoutedEventArgs e)
     {
+        if (sender is not Button { Tag: string id }) return;
         try
         {
-            string? path = NativeFileDialog.ShowSaveDialog(Hwnd, $"{L("Profiles.FileFilter")}\0*.json\0", "json", $"{App.CurrentProfile.ProfileName}.json", L("Profiles.Export"));
+            var entry = App.Library.Find(id);
+            if (entry == null) return;
+            string? path = NativeFileDialog.ShowSaveDialog(Hwnd, $"{L("Profiles.FileFilter")}\0*.json\0", "json", $"{entry.Profile.ProfileName}.json", L("Profiles.Export"));
             if (string.IsNullOrWhiteSpace(path)) return;
-            await App.Profiles.SaveProfileAsync(path, App.CurrentProfile);
+            CommitName();
+            App.Library.Export(id, path);
             Show(StatusBar, InfoBarSeverity.Success, L("Profiles.Exported"), path);
         }
         catch (Exception ex)
@@ -91,11 +256,10 @@ public sealed partial class ProfilesPage : Page
                 return;
             }
 
-            App.CurrentProfile = loaded;
-            App.SaveCurrentProfile();
-            App.RestartEngine();
+            string id = App.Library.Import(loaded, Path.GetFileNameWithoutExtension(path));
             Load();
-            Show(StatusBar, InfoBarSeverity.Success, L("Profiles.Imported"), L("Profiles.ImportedHint"));
+            string name = App.Library.Find(id)?.Profile.ProfileName ?? string.Empty;
+            Show(StatusBar, InfoBarSeverity.Success, L("Profiles.ImportedAsNew", name), L("Profiles.ImportedHint"));
         }
         catch (Exception ex)
         {

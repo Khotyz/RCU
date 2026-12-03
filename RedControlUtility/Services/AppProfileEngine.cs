@@ -8,7 +8,7 @@ public sealed class AppProfileEngine : IDisposable
 {
     private readonly HardwareService _hardware;
     private readonly Func<IEnumerable<AppProfile>> _profiles;
-    private readonly Func<bool> _restoreOnExit;
+    private readonly Func<AppProfile>? _global;
     private Timer? _timer;
     private readonly object _lock = new();
     private bool _busy;
@@ -17,6 +17,11 @@ public sealed class AppProfileEngine : IDisposable
     private GraphicsSettings? _restoreGraphics;
     private TuningSettings? _restoreTuning;
     private bool? _restoreFsr;
+    private readonly HashSet<uint> _family = new();
+    private DateTime _activatedAt = DateTime.UtcNow;
+    private DateTime _lastMatch = DateTime.UtcNow;
+    private static readonly TimeSpan LauncherGrace = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan LauncherMaxLife = TimeSpan.FromSeconds(30);
 
     public AppProfile? Active => _active;
 
@@ -24,11 +29,44 @@ public sealed class AppProfileEngine : IDisposable
 
     public event Action<AppProfile?>? ActiveChanged;
 
-    public AppProfileEngine(HardwareService hardware, Func<IEnumerable<AppProfile>> profiles, Func<bool> restoreOnExit)
+    private const int HistoryCapacity = 5;
+    private readonly Queue<(DateTime Time, string Name, string Summary)> _history = new();
+
+    public IReadOnlyList<(DateTime Time, string Name, string Summary)> History
     {
+        get
+        {
+            lock (_history) return _history.Reverse().ToList();
+        }
+    }
+
+    private void RecordActivation(AppProfile profile)
+    {
+        string summary;
+        try
+        {
+            var items = ProfileSummary.Build(profile, _hardware.Caps.Graphics,
+                _hardware.CurrentGpu.Architecture.SupportsFsr4() && (_hardware.Caps.Graphics.Fsr || DriverFsrService.IsSupported()));
+            string on = UiHelper.L("Common.On");
+            summary = string.Join(", ", items.Where(i => i.On).Select(i => i.Value == on ? i.Name : $"{i.Name} {i.Value}"));
+        }
+        catch
+        {
+            summary = string.Empty;
+        }
+
+        lock (_history)
+        {
+            _history.Enqueue((DateTime.Now, string.IsNullOrWhiteSpace(profile.Name) ? profile.ExeName : profile.Name, summary.Length > 0 ? summary : "-"));
+            while (_history.Count > HistoryCapacity) _history.Dequeue();
+        }
+    }
+
+    public AppProfileEngine(HardwareService hardware, Func<IEnumerable<AppProfile>> profiles, Func<AppProfile>? global = null)
+    {
+        _global = global;
         _hardware = hardware;
         _profiles = profiles;
-        _restoreOnExit = restoreOnExit;
     }
 
     public bool IsRunning => _timer != null;
@@ -36,7 +74,7 @@ public sealed class AppProfileEngine : IDisposable
     public void Start()
     {
         Stop();
-        _timer = new Timer(_ => Tick(), null, 500, 400);
+        _timer = new Timer(_ => Tick(), null, 500, 1000);
     }
 
     public void Stop()
@@ -57,15 +95,74 @@ public sealed class AppProfileEngine : IDisposable
             _busy = true;
             try
             {
-                var running = RunningProcessNames(_profiles().Where(x => x.Enabled && !string.IsNullOrEmpty(x.ExeName)).Select(x => Path.GetFileNameWithoutExtension(x.ExeName)));
-                var match = _profiles().FirstOrDefault(p => p.Enabled && !string.IsNullOrEmpty(p.ExeName) &&
-                    running.Contains(Path.GetFileNameWithoutExtension(p.ExeName)));
+                var candidates = _profiles().Where(x => x.Enabled && !string.IsNullOrEmpty(x.ExeName)).ToList();
+                if (candidates.Count == 0 && _active == null) return;
+                var names = new string[candidates.Count];
+                for (int i = 0; i < names.Length; i++) names[i] = Path.GetFileNameWithoutExtension(candidates[i].ExeName);
+                var snap = ProcessListService.Snapshot();
+                var matches = new List<int>();
+                for (int i = 0; i < names.Length; i++)
+                {
+                    foreach (var s in snap)
+                    {
+                        if (string.Equals(s.Name, names[i], StringComparison.OrdinalIgnoreCase))
+                        {
+                            matches.Add(i);
+                            break;
+                        }
+                    }
+                }
 
-                if (ReferenceEquals(match, _active)) return;
-                if (match != null && _active != null && string.Equals(match.ExecutablePath, _active.ExecutablePath, StringComparison.OrdinalIgnoreCase)) return;
+                AppProfile? match = null;
+                string? matchName = null;
+                if (matches.Count > 0)
+                {
+                    int pick = matches[0];
+                    if (matches.Count > 1)
+                    {
+                        uint fg = ProcessListService.ForegroundPid();
+                        string? fgName = null;
+                        foreach (var s in snap)
+                            if (s.Pid == fg) { fgName = s.Name; break; }
+
+                        int byFg = fgName == null ? -1 : matches.FirstOrDefault(i => string.Equals(names[i], fgName, StringComparison.OrdinalIgnoreCase), -1);
+                        if (byFg >= 0) pick = byFg;
+                        else if (_active != null)
+                        {
+                            int cur = matches.FirstOrDefault(i => ReferenceEquals(candidates[i], _active), -1);
+                            if (cur >= 0) pick = cur;
+                        }
+                    }
+
+                    match = candidates[pick];
+                    matchName = names[pick];
+                }
+
+                bool same = match != null && _active != null &&
+                            (ReferenceEquals(match, _active) || string.Equals(match.ExecutablePath, _active.ExecutablePath, StringComparison.OrdinalIgnoreCase));
+                if (same)
+                {
+                    _lastMatch = DateTime.UtcNow;
+                    TrackFamily(snap, matchName);
+                    return;
+                }
+
+                if (_active != null && match == null)
+                {
+                    if (TrackFamily(snap, null)) return;
+                    if (_lastMatch - _activatedAt < LauncherMaxLife && DateTime.UtcNow - _lastMatch < LauncherGrace) return;
+                }
 
                 if (_active != null) Deactivate();
-                if (match != null) Activate(match);
+
+                if (match != null)
+                {
+                    Activate(match);
+                    _activatedAt = DateTime.UtcNow;
+                    _lastMatch = _activatedAt;
+                    _family.Clear();
+                                TrackFamily(snap, matchName);
+                }
             }
             catch (Exception ex)
             {
@@ -78,24 +175,82 @@ public sealed class AppProfileEngine : IDisposable
         }
     }
 
-    private static HashSet<string> RunningProcessNames(IEnumerable<string> wanted)
+    private bool TrackFamily(List<(uint Pid, uint Parent, string Name)> snap, string? exeName)
     {
-        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var name in wanted.Distinct(StringComparer.OrdinalIgnoreCase))
+        if (exeName != null)
         {
-            var list = Process.GetProcessesByName(name);
-            if (list.Length > 0) set.Add(name);
-            foreach (var p in list) p.Dispose();
+            foreach (var s in snap)
+                if (string.Equals(s.Name, exeName, StringComparison.OrdinalIgnoreCase)) _family.Add(s.Pid);
         }
 
-        return set;
+        bool grew = true;
+        for (int pass = 0; grew && pass < 8; pass++)
+        {
+            grew = false;
+            foreach (var s in snap)
+            {
+                if (s.Pid != 0 && !_family.Contains(s.Pid) && _family.Contains(s.Parent))
+                {
+                    _family.Add(s.Pid);
+                    grew = true;
+                }
+            }
+        }
+
+        var alive = new HashSet<uint>();
+        foreach (var s in snap) alive.Add(s.Pid);
+        _family.RemoveWhere(p => !alive.Contains(p));
+        return _family.Count > 0;
+    }
+
+    private static void RunCommand(string? command, string profileName, string phase)
+    {
+        if (string.IsNullOrWhiteSpace(command)) return;
+        try
+        {
+            string text = command.Trim();
+            string file, args = string.Empty;
+            if (text.StartsWith('"'))
+            {
+                int end = text.IndexOf('"', 1);
+                if (end < 0) return;
+                file = text.Substring(1, end - 1);
+                args = text.Substring(end + 1).Trim();
+            }
+            else
+            {
+                int sp = text.IndexOf(' ');
+                file = sp < 0 ? text : text.Substring(0, sp);
+                args = sp < 0 ? string.Empty : text.Substring(sp + 1).Trim();
+            }
+
+            if (!File.Exists(file))
+            {
+                LogService.Error($"Command {phase} '{profileName}': file not found: {file}");
+                return;
+            }
+
+            var psi = new ProcessStartInfo(file, args)
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WorkingDirectory = Path.GetDirectoryName(file) ?? string.Empty
+            };
+            using var p = Process.Start(psi);
+            LogService.Info($"Command {phase} '{profileName}': started {Path.GetFileName(file)}");
+        }
+        catch (Exception ex)
+        {
+            LogService.Error($"Command {phase} '{profileName}': {ex.Message}");
+        }
     }
 
     private void Activate(AppProfile profile)
     {
         LogService.Info($"Perfil por app: ativando '{profile.Name}' ({profile.ExeName})");
 
-        var gfx = profile.Graphics;
+        var src = profile.UseGlobal && _global != null ? _global() : profile;
+        var gfx = src.Graphics;
 
         _restoreFsr = null;
         if (gfx.Fsr != null)
@@ -132,22 +287,20 @@ public sealed class AppProfileEngine : IDisposable
             LogService.Info($"Perfil '{profile.Name}': nenhuma opção de gráficos configurada.");
         }
 
-        if ((profile.PowerLimitPercent != null || !string.IsNullOrEmpty(profile.TuningPreset)) && _hardware.Caps.Tuning.AnyTuning)
+        if (src.PowerLimitPercent != null && _hardware.Caps.Tuning.AnyTuning)
         {
             var cur = _hardware.ReadTuning();
-            _restoreTuning = new TuningSettings
-            {
-                PowerLimitPercent = profile.PowerLimitPercent != null ? cur.PowerLimitPercent : null,
-                Preset = !string.IsNullOrEmpty(profile.TuningPreset) ? cur.Preset : null
-            };
-            var t = new TuningSettings { PowerLimitPercent = profile.PowerLimitPercent, Preset = profile.TuningPreset };
-            var rt = _hardware.ApplyTuning(t);
+            _restoreTuning = new TuningSettings { PowerLimitPercent = cur.PowerLimitPercent };
+            var t = new TuningSettings { PowerLimitPercent = src.PowerLimitPercent };
+            var rt = _hardware.ApplyTuning(t, "app profile");
             LogService.Info($"Perfil '{profile.Name}' (tuning): {rt.Summary}");
             foreach (var item in rt.Items) report.Add(item.Feature, item.Result);
         }
 
         LastReport = report;
         _active = profile;
+        RunCommand(profile.RunOnStart, profile.Name, "start");
+        RecordActivation(profile);
         ActiveChanged?.Invoke(profile);
     }
 
@@ -156,7 +309,6 @@ public sealed class AppProfileEngine : IDisposable
         var profile = _active;
         LogService.Info($"Perfil por app: encerrando '{profile?.Name}'");
 
-        if (_restoreOnExit() && profile?.KeepAfterExit != true)
         {
             if (_restoreGraphics != null && !_restoreGraphics.IsEmpty)
             {
@@ -166,7 +318,7 @@ public sealed class AppProfileEngine : IDisposable
 
             if (_restoreTuning != null)
             {
-                var r = _hardware.ApplyTuning(_restoreTuning);
+                var r = _hardware.ApplyTuning(_restoreTuning, "app restore");
                 LogService.Info($"Restaurar tuning: {r.Summary}");
             }
 
@@ -177,7 +329,9 @@ public sealed class AppProfileEngine : IDisposable
             }
         }
 
+        if (profile != null) RunCommand(profile.RunOnExit, profile.Name, "exit");
         _active = null;
+        _family.Clear();
         _restoreGraphics = null;
         _restoreTuning = null;
         _restoreFsr = null;

@@ -17,7 +17,7 @@ public sealed partial class TuningPage : Page
     private List<FanCurvePoint> _fan = new();
     private readonly List<NumberBox> _stateBoxes = new();
     private readonly List<NumberBox> _fanBoxes = new();
-    private static List<FanCurvePoint>? _driverFan;
+    private List<FanCurvePoint>? _driverFan;
     private const string FanPresetDriver = "driver", FanPresetOptimized = "optimized", FanPresetCustom = "custom";
     private bool _loading = true;
     private int _baseVoltage;
@@ -26,7 +26,6 @@ public sealed partial class TuningPage : Page
     private const int MinBelowMaxMhz = 100;
     private bool _busy;
     private Debouncer? _liveDebounce;
-    private Debouncer? _frtcDebounce;
 
     public TuningPage()
     {
@@ -72,7 +71,6 @@ public sealed partial class TuningPage : Page
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        _frtcDebounce = new Debouncer(DispatcherQueue, 500, ApplyFrtc);
         _liveDebounce = new Debouncer(DispatcherQueue, 600, () => _ = ApplyAsync(skipConfirm: true));
         App.Localization.LanguageChanged += LoadAll;
         LoadAll();
@@ -82,11 +80,10 @@ public sealed partial class TuningPage : Page
     {
         base.OnNavigatedFrom(e);
         _liveDebounce?.Cancel();
-        _frtcDebounce?.Cancel();
         App.Localization.LanguageChanged -= LoadAll;
     }
 
-    private static NumberBox Box(double min, double max, double value, double width = 130)
+    private static NumberBox Box(double min, double max, double value, double width = 170)
     {
         return new NumberBox
         {
@@ -94,9 +91,46 @@ public sealed partial class TuningPage : Page
             Maximum = Math.Max(max, min + 1),
             Value = Math.Clamp(value, min, Math.Max(max, min + 1)),
             Width = width,
-            SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact,
+            SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline,
             ValidationMode = NumberBoxValidationMode.InvalidInputOverwritten
         };
+    }
+
+    private void UpdateMinBoxState()
+    {
+        GpuMinBox.IsEnabled = !KeepMinToggle.IsOn;
+        SetDisabledReason(GpuMinBox, KeepMinToggle.IsOn ? "Reason.KeepMin" : null);
+    }
+
+    private async void Undo_Invoked(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(XamlRoot) is TextBox) return;
+        args.Handled = true;
+        if (_busy || _loading) return;
+        if (!TuningPersistenceService.CanUndo)
+        {
+            Show(StatusBar, InfoBarSeverity.Informational, L("Tuning.UndoEmpty"));
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            var report = await Task.Run(() => TuningPersistenceService.Undo());
+            if (report == null) Show(StatusBar, InfoBarSeverity.Informational, L("Tuning.UndoEmpty"));
+            else if (report.AnyOk) Show(StatusBar, InfoBarSeverity.Success, L("Tuning.UndoDone"));
+            else ShowReport(StatusBar, report);
+            LoadAll();
+        }
+        catch (Exception ex)
+        {
+            LogService.Error($"Undo: {ex.Message}");
+            Show(StatusBar, InfoBarSeverity.Error, L("Msg.ApplyFailed"), ex.Message);
+        }
+        finally
+        {
+            _busy = false;
+        }
     }
 
     private static void SetupNumber(NumberBox nb, AdlxRange r, int? value, int fallback)
@@ -120,16 +154,12 @@ public sealed partial class TuningPage : Page
         _loading = true;
         try
         {
-            FrtcCard.Visibility = App.Hardware.AdlxAvailable ? Visibility.Visible : Visibility.Collapsed;
-            FrtcToggle.IsOn = App.Settings.Current.GlobalFrtc;
-            FrtcBox.Value = Math.Clamp(App.Settings.Current.GlobalFrtcFps, FrtcBox.Minimum, FrtcBox.Maximum);
-            FrtcBox.IsEnabled = FrtcToggle.IsOn;
-
             _caps = App.Hardware.Caps.Tuning;
-            bool any = App.Hardware.AdlxAvailable && _caps.AnyTuning;
+            bool any = _caps.AnyTuning;
             UnsupportedText.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
             ApplyButton.IsEnabled = ReloadButton.IsEnabled = FactoryButton.IsEnabled = any;
-            foreach (var c in new UIElement[] { PresetCard, CoreCard, VramCard, FanCard })
+            foreach (var b in new Button[] { ApplyButton, ReloadButton, FactoryButton }) SetDisabledReason(b, any ? null : "Reason.NoTuning");
+            foreach (var c in new UIElement[] { CoreCard, VramCard, FanCard })
                 c.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
 
             if (!any)
@@ -142,15 +172,9 @@ public sealed partial class TuningPage : Page
             var t = _caps;
             var s = _current;
 
-            PresetCard.Visibility = t.PresetSupported ? Visibility.Visible : Visibility.Collapsed;
-            PresetCombo.Items.Clear();
-            PresetCombo.Items.Add(Item(L("Tuning.PresetNone"), null));
-            foreach (var p in t.Presets) PresetCombo.Items.Add(Item(p, p));
-            PresetCombo.SelectedIndex = 0;
-            for (int i = 0; i < PresetCombo.Items.Count; i++)
-                if (PresetCombo.Items[i] is ComboBoxItem { Tag: string tag } && tag == s.Preset) PresetCombo.SelectedIndex = i;
 
             bool minMax = t.GfxMode == GfxTuningMode.MinMaxVoltage;
+            CoreCard.Visibility = minMax || t.PowerSupported ? Visibility.Visible : Visibility.Collapsed;
             MinMaxPanel.Visibility = minMax ? Visibility.Visible : Visibility.Collapsed;
             VoltagePanel.Visibility = minMax && t.VoltageRange.IsValid ? Visibility.Visible : Visibility.Collapsed;
             OffsetPanel.Visibility = VoltagePanel.Visibility;
@@ -167,7 +191,7 @@ public sealed partial class TuningPage : Page
                 _ghostMax = double.IsNaN(GpuMaxBox.Value) ? 0 : GpuMaxBox.Value;
                 if (t.DefaultVoltage.HasValue) _baseVoltage = t.DefaultVoltage.Value;
                 UpdateVoltageLabel();
-                GpuMinBox.IsEnabled = !KeepMinToggle.IsOn;
+                UpdateMinBoxState();
                 if (KeepMinToggle.IsOn) SyncMin();
                 RefreshMmChart();
             }
@@ -181,6 +205,8 @@ public sealed partial class TuningPage : Page
 
             bool stateList = t.GfxMode == GfxTuningMode.StateList && s.VfStates is { Count: > 0 };
             StatesCard.Visibility = stateList ? Visibility.Visible : Visibility.Collapsed;
+            _states.Clear();
+            _baseStates.Clear();
             if (stateList)
             {
                 _states = s.VfStates!.Select(p => p.Clone()).ToList();
@@ -199,31 +225,32 @@ public sealed partial class TuningPage : Page
                 if (VramTimingCombo.Items[i] is ComboBoxItem { Tag: int tg } && s.VramTiming != null && tg == (int)s.VramTiming) VramTimingCombo.SelectedIndex = i;
 
             FanCard.Visibility = Visibility.Visible;
-            FanUnsupportedText.Visibility = t.FanSupported ? Visibility.Collapsed : Visibility.Visible;
-            FanPresetCombo.IsEnabled = ZeroRpmToggle.IsEnabled = t.FanSupported;
-            if (!t.FanSupported)
+            bool hasCurve = t.FanCurveSupported && s.FanCurve is { Count: > 0 };
+            FanChart.Visibility = FanRows.Visibility = FanPresetCombo.Visibility = hasCurve ? Visibility.Visible : Visibility.Collapsed;
+            ZeroRpmToggle.Visibility = s.ZeroRpm != null && t.ZeroRpmSupported ? Visibility.Visible : Visibility.Collapsed;
+            ZeroRpmToggle.IsOn = s.ZeroRpm == true;
+            FanChart.SetZeroZone(ZeroRpmToggle.IsOn && ZeroRpmToggle.Visibility == Visibility.Visible, L("Tuning.ZeroRpmZone"));
+            bool hasMinimum = t.FanMinRpmRange.IsValid && s.FanMinRpm != null;
+            bool hasTarget = t.FanTargetRpmRange.IsValid && s.FanTargetRpm != null;
+            FanRpmPanel.Visibility = hasMinimum || hasTarget ? Visibility.Visible : Visibility.Collapsed;
+            FanUnsupportedText.Visibility = hasCurve || hasMinimum || hasTarget || ZeroRpmToggle.Visibility == Visibility.Visible
+                ? Visibility.Collapsed : Visibility.Visible;
+            FanMinRpmBox.Visibility = hasMinimum ? Visibility.Visible : Visibility.Collapsed;
+            FanTargetRpmBox.Visibility = hasTarget ? Visibility.Visible : Visibility.Collapsed;
+            if (hasMinimum) SetupNumber(FanMinRpmBox, t.FanMinRpmRange, s.FanMinRpm, t.FanMinRpmRange.Min);
+            if (hasTarget) SetupNumber(FanTargetRpmBox, t.FanTargetRpmRange, s.FanTargetRpm, t.FanTargetRpmRange.Min);
+            _fan = s.FanCurve?.Select(p => p.Clone()).ToList() ?? new();
+            if (hasCurve)
             {
-                ZeroRpmToggle.Visibility = Visibility.Collapsed;
-                FanChart.Visibility = Visibility.Collapsed;
-            }
-            else
-            {
-                FanChart.Visibility = Visibility.Visible;
-            }
-
-            if (t.FanSupported)
-            {
-                ZeroRpmToggle.Visibility = t.ZeroRpmSupported ? Visibility.Visible : Visibility.Collapsed;
-                ZeroRpmToggle.IsOn = s.ZeroRpm == true;
-                _fan = s.FanCurve is { Count: > 0 } ? s.FanCurve.Select(p => p.Clone()).ToList() : DefaultFan(t);
-                _driverFan ??= _fan.Select(p => p.Clone()).ToList();
+                _driverFan = (App.Hardware.TuningBaseline?.FanCurve ?? _fan).Select(p => p.Clone()).ToList();
                 BuildFanRows();
                 FillFanPresets();
             }
 
-            if (!App.Settings.Current.AdvancedMode)
+            if (!Adv)
             {
-                StatesCard.Visibility = VramCard.Visibility = Visibility.Collapsed;
+                if (!IsPolaris) StatesCard.Visibility = Visibility.Collapsed;
+                VramCard.Visibility = Visibility.Collapsed;
             }
 
             PendingText.Text = string.Empty;
@@ -232,23 +259,6 @@ public sealed partial class TuningPage : Page
         {
             _loading = false;
         }
-    }
-
-    private static List<FanCurvePoint> DefaultFan(TuningCapabilities t)
-    {
-        int n = Math.Max(2, t.FanPointCount);
-        int tMin = t.FanTempRange.IsValid ? t.FanTempRange.Min : 25;
-        int tMax = t.FanTempRange.IsValid ? t.FanTempRange.Max : 100;
-        int sMin = t.FanSpeedRange.IsValid ? t.FanSpeedRange.Min : 0;
-        int sMax = t.FanSpeedRange.IsValid ? t.FanSpeedRange.Max : 100;
-        var list = new List<FanCurvePoint>();
-        for (int i = 0; i < n; i++)
-        {
-            double f = i / (double)(n - 1);
-            list.Add(new FanCurvePoint { TemperatureC = (int)(tMin + (tMax - tMin) * f), FanSpeedPercent = (int)(sMin + (sMax - sMin) * f) });
-        }
-
-        return list;
     }
 
     private void BuildStateRows()
@@ -260,12 +270,14 @@ public sealed partial class TuningPage : Page
         {
             int idx = i;
             var p = _states[i];
-            var f = Box(t.StateFreqRange.IsValid ? t.StateFreqRange.Min : 0, t.StateFreqRange.IsValid ? t.StateFreqRange.Max : 5000, p.FrequencyMHz, 140);
-            var v = Box(t.StateVoltageRange.IsValid ? t.StateVoltageRange.Min : 0, t.StateVoltageRange.IsValid ? t.StateVoltageRange.Max : 1500, p.VoltageMv, 140);
+            var f = Box(t.StateFreqRange.IsValid ? t.StateFreqRange.Min : 0, t.StateFreqRange.IsValid ? t.StateFreqRange.Max : 5000, p.FrequencyMHz, 170);
+            var v = Box(t.StateVoltageRange.IsValid ? t.StateVoltageRange.Min : 0, t.StateVoltageRange.IsValid ? t.StateVoltageRange.Max : 1500, p.VoltageMv, 170);
+            f.SmallChange = Math.Max(1, t.StateFreqRange.Step);
+            v.SmallChange = Math.Max(1, t.StateVoltageRange.Step);
             f.ValueChanged += (_, _) => { if (_loading || double.IsNaN(f.Value)) return; _states[idx].FrequencyMHz = (int)f.Value; StatesEdited(); };
             v.ValueChanged += (_, _) => { if (_loading || double.IsNaN(v.Value)) return; _states[idx].VoltageMv = (int)v.Value; StatesEdited(); };
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
-            row.Children.Add(new TextBlock { Text = L("Tuning.State", idx), Width = 80, VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(new TextBlock { Text = L("Tuning.State", p.Index), Width = 80, VerticalAlignment = VerticalAlignment.Center });
             row.Children.Add(f);
             row.Children.Add(new TextBlock { Text = "MHz", VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7 });
             row.Children.Add(v);
@@ -358,7 +370,11 @@ public sealed partial class TuningPage : Page
         RefreshFanChart();
     }
 
-    private void RefreshFanChart() => FanChart.SetPoints(_fan.Select(p => ((double)p.TemperatureC, (double)p.FanSpeedPercent)));
+    private void RefreshFanChart()
+    {
+        FanChart.SetZeroZone(ZeroRpmToggle.IsOn && ZeroRpmToggle.Visibility == Visibility.Visible, L("Tuning.ZeroRpmZone"));
+        FanChart.SetPoints(_fan.Select(p => ((double)p.TemperatureC, (double)p.FanSpeedPercent)));
+    }
 
     private void UpdateVoltageLabel()
     {
@@ -527,6 +543,7 @@ public sealed partial class TuningPage : Page
         _fan[i].FanSpeedPercent = (int)Math.Round(y);
         NormalizeFan(i);
         MarkPending();
+        FanChart.SetZeroZone(ZeroRpmToggle.IsOn && ZeroRpmToggle.Visibility == Visibility.Visible, L("Tuning.ZeroRpmZone"));
     }
 
     private void NormalizeFan(int pivot)
@@ -568,7 +585,7 @@ public sealed partial class TuningPage : Page
         if (_loading) return;
         App.Settings.Current.KeepMinClockBelowMax = KeepMinToggle.IsOn;
         App.Settings.Save();
-        GpuMinBox.IsEnabled = !KeepMinToggle.IsOn;
+        UpdateMinBoxState();
         if (KeepMinToggle.IsOn) SyncMin();
         Changed(false);
     }
@@ -591,30 +608,10 @@ public sealed partial class TuningPage : Page
         _loading = was;
         MarkPending();
     }
-    private void Field_Toggled(object sender, RoutedEventArgs e) => Changed(false);
-
-    private void Frtc_Changed(object sender, RoutedEventArgs e)
+    private void Field_Toggled(object sender, RoutedEventArgs e)
     {
-        if (_loading) return;
-        FrtcBox.IsEnabled = FrtcToggle.IsOn;
-        _frtcDebounce?.Trigger();
-    }
-
-    private void Frtc_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
-    {
-        if (!_loading && !double.IsNaN(sender.Value)) _frtcDebounce?.Trigger();
-    }
-
-    private void ApplyFrtc()
-    {
-        if (double.IsNaN(FrtcBox.Value)) return;
-        bool on = FrtcToggle.IsOn;
-        int fps = (int)FrtcBox.Value;
-        App.Settings.Current.GlobalFrtc = on;
-        App.Settings.Current.GlobalFrtcFps = fps;
-        App.Settings.Save();
-        var r = App.Hardware.ApplyGlobalFrtc(on, fps);
-        Show(StatusBar, r.Ok ? InfoBarSeverity.Success : InfoBarSeverity.Warning, L(r.Ok ? (on ? "Tuning.FrtcOn" : "Tuning.FrtcOff") : "Tuning.FrtcFailed", fps), r.Ok ? "" : r.Message);
+        if (ReferenceEquals(sender, ZeroRpmToggle)) RefreshFanChart();
+        Changed(false);
     }
 
     private void Changed(bool live)
@@ -629,6 +626,8 @@ public sealed partial class TuningPage : Page
         if (!_loading) PendingText.Text = L("Common.PendingChanges");
     }
 
+    private static bool IsPolaris => App.Hardware.CurrentGpu.Architecture == GpuArchitecture.Polaris;
+
     private static bool Adv => App.Settings.Current.AdvancedMode;
 
     private TuningSettings Collect()
@@ -641,7 +640,7 @@ public sealed partial class TuningPage : Page
             if (!double.IsNaN(GpuMaxBox.Value)) s.GpuMaxMhz = (int)GpuMaxBox.Value;
             if (t.VoltageRange.IsValid) s.VoltageMv = (int)VoltageSlider.Value;
         }
-        else if (t.GfxMode == GfxTuningMode.StateList && _states.Count > 0 && Adv)
+        else if (t.GfxMode == GfxTuningMode.StateList && _states.Count > 0 && (Adv || IsPolaris))
         {
             s.VfStates = _states.Select(p => p.Clone()).ToList();
         }
@@ -651,12 +650,36 @@ public sealed partial class TuningPage : Page
         if (Adv && t.VramTimingSupported && VramTimingCombo.SelectedItem is ComboBoxItem { Tag: int tm }) s.VramTiming = (AdlxMemoryTiming)tm;
         if (t.FanSupported)
         {
-            if (t.ZeroRpmSupported) s.ZeroRpm = ZeroRpmToggle.IsOn;
-            s.FanCurve = _fan.Select(p => p.Clone()).ToList();
+            if (ZeroRpmToggle.Visibility == Visibility.Visible) s.ZeroRpm = ZeroRpmToggle.IsOn;
+            if (t.FanCurveSupported && _fan.Count > 0) s.FanCurve = _fan.Select(p => p.Clone()).ToList();
+            if (FanMinRpmBox.Visibility == Visibility.Visible && !double.IsNaN(FanMinRpmBox.Value)) s.FanMinRpm = (int)FanMinRpmBox.Value;
+            if (FanTargetRpmBox.Visibility == Visibility.Visible && !double.IsNaN(FanTargetRpmBox.Value)) s.FanTargetRpm = (int)FanTargetRpmBox.Value;
         }
 
-        if (t.PresetSupported && PresetCombo.SelectedItem is ComboBoxItem { Tag: string preset }) s.Preset = preset;
         return s;
+    }
+
+    private static bool Ne(int? cur, int? want) => want.HasValue && cur != want;
+
+    private static TuningSettings Diff(TuningSettings cur, TuningSettings want)
+    {
+        var r = new TuningSettings();
+        if (Ne(cur.GpuMinMhz, want.GpuMinMhz)) r.GpuMinMhz = want.GpuMinMhz;
+        if (Ne(cur.GpuMaxMhz, want.GpuMaxMhz)) r.GpuMaxMhz = want.GpuMaxMhz;
+        if (Ne(cur.VoltageMv, want.VoltageMv)) r.VoltageMv = want.VoltageMv;
+        if (Ne(cur.PowerLimitPercent, want.PowerLimitPercent)) r.PowerLimitPercent = want.PowerLimitPercent;
+        if (Ne(cur.VramMaxMhz, want.VramMaxMhz)) r.VramMaxMhz = want.VramMaxMhz;
+        if (want.VramTiming != null && cur.VramTiming != want.VramTiming) r.VramTiming = want.VramTiming;
+        if (want.ZeroRpm != null && cur.ZeroRpm != want.ZeroRpm) r.ZeroRpm = want.ZeroRpm;
+        if (Ne(cur.FanMinRpm, want.FanMinRpm)) r.FanMinRpm = want.FanMinRpm;
+        if (Ne(cur.FanTargetRpm, want.FanTargetRpm)) r.FanTargetRpm = want.FanTargetRpm;
+        if (want.FanCurve is { Count: > 0 } && !(cur.FanCurve != null && cur.FanCurve.Count == want.FanCurve.Count &&
+            cur.FanCurve.Zip(want.FanCurve).All(p => p.First.TemperatureC == p.Second.TemperatureC && p.First.FanSpeedPercent == p.Second.FanSpeedPercent)))
+            r.FanCurve = want.FanCurve;
+        if (want.VfStates is { Count: > 0 } && !(cur.VfStates != null && cur.VfStates.Count == want.VfStates.Count &&
+            cur.VfStates.Zip(want.VfStates).All(p => p.First.Index == p.Second.Index && p.First.FrequencyMHz == p.Second.FrequencyMHz && p.First.VoltageMv == p.Second.VoltageMv)))
+            r.VfStates = want.VfStates;
+        return r;
     }
 
     private void Reload_Click(object sender, RoutedEventArgs e)
@@ -670,6 +693,13 @@ public sealed partial class TuningPage : Page
     private async Task ApplyAsync(bool skipConfirm)
     {
         if (_busy || _loading) return;
+        if (!Diff(_current, Collect()).HasValues())
+        {
+            if (!skipConfirm) Show(StatusBar, InfoBarSeverity.Informational, L("Msg.NothingToApply"));
+            PendingText.Text = string.Empty;
+            return;
+        }
+
         if (!skipConfirm && App.Settings.Current.ConfirmTuning)
         {
             var r = await ConfirmAsync(XamlRoot, L("Tuning.ConfirmTitle"), L("Tuning.ConfirmText"), L("Common.Apply"), L("Common.Cancel"));
@@ -679,11 +709,19 @@ public sealed partial class TuningPage : Page
         _busy = true;
         try
         {
-            var settings = Collect();
+            var settings = Diff(_current, Collect());
+            if (!settings.HasValues())
+            {
+                if (!skipConfirm) Show(StatusBar, InfoBarSeverity.Informational, L("Msg.NothingToApply"));
+                PendingText.Text = string.Empty;
+                return;
+            }
+
             ApplyReport report;
             if (skipConfirm)
             {
                 report = await Task.Run(() => App.Hardware.ApplyTuning(settings));
+                if (report.AnyOk) TuningPersistenceService.Remember(settings);
             }
             else
             {
@@ -705,6 +743,7 @@ public sealed partial class TuningPage : Page
             else
             {
                 PendingText.Text = string.Empty;
+                _current = await Task.Run(() => App.Hardware.ReadTuning());
             }
         }
         catch (Exception ex)
@@ -724,8 +763,17 @@ public sealed partial class TuningPage : Page
         if (r != ContentDialogResult.Primary) return;
 
         var res = await Task.Run(() => App.Hardware.ResetTuningToFactory());
-        if (res.Succeeded()) Show(StatusBar, InfoBarSeverity.Success, L("Tuning.FactoryDone"));
-        else Show(StatusBar, InfoBarSeverity.Error, L("Msg.ApplyFailed"), res.Describe());
+        if (res.Succeeded())
+        {
+            TuningPersistenceService.Forget();
+            Show(StatusBar, InfoBarSeverity.Success, L("Tuning.FactoryDone"));
+        }
+        else
+        {
+            Show(StatusBar, InfoBarSeverity.Error, L("Msg.ApplyFailed"), res.Describe());
+            if (App.Hardware.LastResetFailed && await OfferRestoreBaselineAsync(XamlRoot) is { } restored) ShowReport(StatusBar, restored);
+        }
+
         LoadAll();
     }
 }

@@ -41,6 +41,20 @@ public sealed class CurveChart : Canvas
         StrokeLineJoin = PenLineJoin.Round
     };
 
+    private readonly Microsoft.UI.Xaml.Shapes.Rectangle _zeroZone = new() { Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+    private readonly Line _zeroBase = new() { StrokeThickness = 3, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+    private readonly Line _zeroEdge = new() { StrokeThickness = 1.5, StrokeDashArray = new DoubleCollection { 3, 3 }, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+    private readonly TextBlock _zeroText = new() { FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+    private bool _zeroOn;
+    private string _zeroLabel = "0";
+
+    public void SetZeroZone(bool on, string label)
+    {
+        _zeroOn = on;
+        _zeroLabel = label;
+        RequestRedraw();
+    }
+
     private readonly Microsoft.UI.Xaml.Shapes.Rectangle _marquee = new()
     {
         Stroke = ThemeBrush("CurveMarqueeStrokeBrush", Color.FromArgb(220, 255, 90, 95)),
@@ -96,6 +110,10 @@ public sealed class CurveChart : Canvas
             Children.Add(l);
         }
 
+        Children.Add(_zeroZone);
+        Children.Add(_zeroBase);
+        Children.Add(_zeroEdge);
+        Children.Add(_zeroText);
         Children.Add(_ghost);
         Children.Add(_line);
         Children.Add(_marquee);
@@ -429,6 +447,40 @@ public sealed class CurveChart : Canvas
         }
 
         _line.Points = pts;
+
+        if (_zeroOn && _points.Count > 0)
+        {
+            double edge = Math.Clamp(PadL + (_points.Min(q => q.X) - _xMin) / (_xMax - _xMin) * pw, PadL, PadL + pw);
+            double zw = edge - PadL;
+            if (zw > 2)
+            {
+                var accent = ThemeBrush("CurveLineBrush", Color.FromArgb(255, 255, 90, 95));
+                var fill = ThemeBrush("CurveMarqueeBrush", Color.FromArgb(40, 255, 90, 95));
+                _zeroZone.Fill = fill;
+                _zeroZone.Width = zw;
+                _zeroZone.Height = ph;
+                SetLeft(_zeroZone, PadL);
+                SetTop(_zeroZone, PadT);
+                _zeroBase.Stroke = accent;
+                _zeroBase.X1 = PadL; _zeroBase.X2 = edge; _zeroBase.Y1 = _zeroBase.Y2 = PadT + ph - 1.5;
+                _zeroEdge.Stroke = accent;
+                _zeroEdge.X1 = _zeroEdge.X2 = edge; _zeroEdge.Y1 = PadT; _zeroEdge.Y2 = PadT + ph;
+                _zeroText.Foreground = accent;
+                _zeroText.Text = _zeroLabel;
+                SetLeft(_zeroText, PadL + 6);
+                SetTop(_zeroText, PadT + ph - 24);
+                _zeroText.Visibility = zw > 52 ? Visibility.Visible : Visibility.Collapsed;
+                _zeroZone.Visibility = _zeroBase.Visibility = _zeroEdge.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                _zeroZone.Visibility = _zeroBase.Visibility = _zeroEdge.Visibility = _zeroText.Visibility = Visibility.Collapsed;
+            }
+        }
+        else
+        {
+            _zeroZone.Visibility = _zeroBase.Visibility = _zeroEdge.Visibility = _zeroText.Visibility = Visibility.Collapsed;
+        }
 
         var gp = new PointCollection();
         if (_ghostPts != null)

@@ -45,14 +45,71 @@ public sealed partial class AdlxSession
         [NAfmf] = new[] { NChill, NFrtc, NRis, NRsr, NBoost },
     };
 
+    private readonly HashSet<string> _faulted = new();
+    private readonly HashSet<int> _faultedSlots = new();
+
+    private string _faultKey = string.Empty;
+
+    public GpuArchitecture Architecture { get; set; } = GpuArchitecture.Unknown;
+
+    public void LoadFaults(string key)
+    {
+        _faultKey = key;
+        var stored = FaultStore.Load(key);
+        lock (_faulted)
+        {
+            _faulted.Clear();
+            _faultedSlots.Clear();
+            foreach (var item in stored)
+            {
+                _faulted.Add(item);
+                var parts = item.Split(':');
+                if (parts.Length == 3 && int.TryParse(parts[1], out int slot)) _faultedSlots.Add(slot);
+            }
+        }
+
+        if (stored.Length > 0) LogService.Info($"ADLX: {stored.Length} driver call(s) remembered as unsupported and skipped");
+    }
+
+    private bool ArchAllows(string name) => name switch
+    {
+        NAfmf => Architecture is not (GpuArchitecture.Gcn or GpuArchitecture.Polaris or GpuArchitecture.Vega),
+        NFsr => Architecture.SupportsFsr4(),
+        _ => true
+    };
+
     private AdlxObject? Feature(AdlxObject? services, int slot, bool withGpu)
     {
         if (services == null || _gpu == null) return null;
-        AdlxResult r = withGpu ? services.GetPtrWith(slot, _gpu.Ptr, out IntPtr p) : services.GetPtr(slot, out p);
-        return r.Succeeded() && p != IntPtr.Zero ? new AdlxObject(p) : null;
+        string tag = ReferenceEquals(services, _3d) ? "3d" : ReferenceEquals(services, _3d1) ? "3d1" : ReferenceEquals(services, _3d2) ? "3d2" : ReferenceEquals(services, _3d3) ? "3d3" : "x";
+        string key = $"{tag}:{slot}:{withGpu}";
+        lock (_faulted)
+        {
+            if (_faulted.Contains(key)) return null;
+        }
+
+        try
+        {
+            AdlxResult r = withGpu ? services.GetPtrWith(slot, _gpu.Ptr, out IntPtr p) : services.GetPtr(slot, out p);
+            return r.Succeeded() && p != IntPtr.Zero ? new AdlxObject(p) : null;
+        }
+        catch (Exception ex)
+        {
+            string[] snapshot;
+            lock (_faulted)
+            {
+                _faulted.Add(key);
+                _faultedSlots.Add(slot);
+                snapshot = _faulted.ToArray();
+            }
+
+            if (_faultKey.Length > 0) FaultStore.Save(_faultKey, snapshot);
+            LogService.Warn($"ADLX: the driver failed on service slot {slot} ({ex.GetType().Name}), marked as unsupported and remembered for this driver");
+            return null;
+        }
     }
 
-    private AdlxObject? Feature3D(string name) => name switch
+    private AdlxObject? Feature3D(string name) => !ArchAllows(name) ? null : name switch
     {
         NAntiLag => Feature(_3d, S3D.AntiLag, true),
         NAfmf => Feature(_3d1, S3D.Afmf, false),
@@ -263,8 +320,11 @@ public sealed partial class AdlxSession
 
         if (f.GetBool(4, out bool now).Succeeded())
         {
-            LogService.Info($"{name}: pedido {on}, driver respondeu {now}");
-            if (now != on) return AdlxResult.Fail;
+            if (now != on)
+            {
+                LogService.Info($"{name}: pedido {on}, driver respondeu {now}");
+                return AdlxResult.Fail;
+            }
         }
 
         return r;
@@ -326,7 +386,7 @@ public sealed partial class AdlxSession
                     var r = RunWithRetry(op);
                     if (op.Name.Length == 0) continue;
                     report.Add(op.Name, r);
-                    LogService.Info($"3D: {op.Name} => {r}");
+                    if (!r.Succeeded()) LogService.Info($"3D: {op.Name} => {r}");
                 }
             }
             catch (Exception ex)
@@ -656,22 +716,79 @@ public sealed partial class AdlxSession
         return any;
     }
 
+    private static int SlotOf(string name) => name switch
+    {
+        NAntiLag => S3D.AntiLag,
+        NAfmf => S3D.Afmf,
+        NFsr => S3D.FidelityFxSuperResolution,
+        NEnhSync => S3D.EnhancedSync,
+        NChill => S3D.Chill,
+        NFrtc => S3D.Frtc,
+        NRis => S3D.ImageSharpening,
+        NRsr => S3D.Rsr,
+        NBoost => S3D.Boost,
+        _ => -1
+    };
+
+    private static bool CapOf(GraphicsCapabilities c, string name) => name switch
+    {
+        NAntiLag => c.AntiLag,
+        NAfmf => c.Afmf,
+        NFsr => c.Fsr,
+        NEnhSync => c.EnhancedSync,
+        NChill => c.Chill,
+        NFrtc => c.Frtc,
+        NRis => c.ImageSharpening,
+        NRsr => c.Rsr,
+        NBoost => c.Boost,
+        _ => false
+    };
+
+    public string CompatReport(GraphicsCapabilities c)
+    {
+        var sb = new System.Text.StringBuilder($"ADLX compatibility: driver {AdlxVersion}, {Architecture} |");
+        foreach (var name in new[] { NAntiLag, NAfmf, NFsr, NEnhSync, NChill, NFrtc, NRis, NRsr, NBoost })
+        {
+            bool faulted;
+            lock (_faulted) faulted = _faultedSlots.Contains(SlotOf(name));
+            string state = !ArchAllows(name) ? "skipped (architecture)" : faulted ? "driver error" : CapOf(c, name) ? "ok" : "absent";
+            sb.Append($" {name}={state};");
+        }
+
+        return sb.ToString();
+    }
+
     public string ProbeUpscalers()
     {
         var sb = new System.Text.StringBuilder();
         lock (_sync)
         {
             sb.AppendLine($"ADLX {AdlxVersion} | 3D={_3d != null} S1={_3d1 != null} S2={_3d2 != null} S3={_3d3 != null}");
-            Probe(sb, "AFMF (S1 slot 17)", _3d1, S3D.Afmf, false);
-            Probe(sb, "FSR upgrade (S3 slot 19)", _3d3, S3D.FidelityFxSuperResolution, true);
-            Probe(sb, "FSR frame gen (S3 slot 20)", _3d3, S3D.FidelityFxFrameGen, true);
+            if (ArchAllows(NAfmf)) Probe(sb, "AFMF (S1 slot 17)", _3d1, S3D.Afmf, false);
+            else sb.AppendLine("AFMF: skipped (not available on this architecture)");
+            if (ArchAllows(NFsr))
+            {
+                Probe(sb, "FSR upgrade (S3 slot 19)", _3d3, S3D.FidelityFxSuperResolution, true);
+                Probe(sb, "FSR frame gen (S3 slot 20)", _3d3, S3D.FidelityFxFrameGen, true);
+            }
+            else
+            {
+                sb.AppendLine("FSR: skipped (not available on this architecture)");
+            }
 
             foreach (var name in new[] { "IADLX3DSettingsServices3", "IADLX3DSettingsServices4",
                                          "IADLX3DFidelityFXSuperResolution", "IADLX3DFidelityFXFrameGenUpgrade" })
             {
-                using var a = _3d?.Query(name);
-                using var b = _gpu?.Query(name);
-                sb.AppendLine($"QueryInterface({name}): {UiHelper.L("Diag.Services")}={(a != null ? UiHelper.L("Common.Yes") : UiHelper.L("Common.No"))} gpu={(b != null ? UiHelper.L("Common.Yes") : UiHelper.L("Common.No"))}");
+                try
+                {
+                    using var a = _3d?.Query(name);
+                    using var b = _gpu?.Query(name);
+                    sb.AppendLine($"QueryInterface({name}): {UiHelper.L("Diag.Services")}={(a != null ? UiHelper.L("Common.Yes") : UiHelper.L("Common.No"))} gpu={(b != null ? UiHelper.L("Common.Yes") : UiHelper.L("Common.No"))}");
+                }
+                catch (Exception ex)
+                {
+                    sb.AppendLine($"QueryInterface({name}): {ex.GetType().Name}");
+                }
             }
         }
 
@@ -686,17 +803,24 @@ public sealed partial class AdlxSession
             return;
         }
 
-        AdlxResult r = withGpu ? services.GetPtrWith(slot, _gpu.Ptr, out IntPtr p) : services.GetPtr(slot, out p);
-        if (!r.Succeeded() || p == IntPtr.Zero)
+        try
         {
-            sb.AppendLine($"{name}: obter objeto => {r}");
-            return;
-        }
+            AdlxResult r = withGpu ? services.GetPtrWith(slot, _gpu.Ptr, out IntPtr p) : services.GetPtr(slot, out p);
+            if (!r.Succeeded() || p == IntPtr.Zero)
+            {
+                sb.AppendLine($"{name}: obter objeto => {r}");
+                return;
+            }
 
-        using var f = new AdlxObject(p);
-        var rs = f.GetBool(3, out bool sup);
-        var re = f.GetBool(4, out bool en);
-        sb.AppendLine($"{name}: objeto ok | IsSupported={sup} ({rs}) | IsEnabled={en} ({re})");
+            using var f = new AdlxObject(p);
+            var rs = f.GetBool(3, out bool sup);
+            var re = f.GetBool(4, out bool en);
+            sb.AppendLine($"{name}: objeto ok | IsSupported={sup} ({rs}) | IsEnabled={en} ({re})");
+        }
+        catch (Exception ex)
+        {
+            sb.AppendLine($"{name}: driver {ex.GetType().Name} (not supported by this ADLX version)");
+        }
     }
 
     public AdlxResult ResetShaderCache()

@@ -173,6 +173,21 @@ public sealed partial class AdlxSession : IDisposable
         return info;
     }
 
+    internal unsafe int? GetPciLocation()
+    {
+        lock (_sync)
+        {
+            if (_lib == null || _lib.AdlMapping == IntPtr.Zero || _gpu == null) return null;
+            IntPtr mapping = _lib.AdlMapping;
+            var vtable = *(IntPtr**)mapping;
+            var getBdf = (delegate* unmanaged[Stdcall]<IntPtr, IntPtr, int*, int*, int*, AdlxResult>)vtable[2];
+            int bus = -1, device = -1, function = -1;
+            if (!getBdf(mapping, _gpu.Ptr, &bus, &device, &function).Succeeded()) return null;
+            return bus is >= 0 and <= 255 && device is >= 0 and <= 31 && function is >= 0 and <= 7
+                ? (bus << 8) | (device << 3) | function : null;
+        }
+    }
+
     public void SelectGpu(int index)
     {
         lock (_sync)
@@ -275,14 +290,14 @@ public sealed partial class AdlxSession : IDisposable
                 using var m = new AdlxObject(p);
                 snap.Valid = true;
 
-                if (m.GetDouble(4, out double usage).Succeeded()) snap.GpuUsage = usage;
+                if (m.GetDouble(4, out double usage).Succeeded() && !double.IsNaN(usage) && usage >= 0) snap.GpuUsage = Math.Min(usage, 100);
                 if (m.GetInt(5, out int clk).Succeeded()) snap.GpuClockMhz = clk;
                 if (m.GetInt(6, out int vclk).Succeeded()) snap.VramClockMhz = vclk;
                 if (m.GetDouble(7, out double t).Succeeded()) snap.TempEdgeC = t;
                 if (m.GetDouble(8, out double hs).Succeeded()) snap.TempHotspotC = hs;
                 if (m.GetDouble(9, out double pw).Succeeded()) snap.PowerW = pw;
                 if (m.GetDouble(10, out double bp).Succeeded()) snap.BoardPowerW = bp;
-                if (m.GetInt(11, out int fan).Succeeded()) snap.FanRpm = fan;
+                if (m.GetInt(11, out int fan).Succeeded() && fan is >= 0 and <= 20000) snap.FanRpm = fan;
                 if (m.GetInt(12, out int vram).Succeeded()) snap.VramUsedMb = vram;
                 if (m.GetInt(13, out int volt).Succeeded()) snap.VoltageMv = volt;
 
@@ -290,7 +305,7 @@ public sealed partial class AdlxSession : IDisposable
                 if (m1 != null && m1.GetDouble(15, out double mt).Succeeded()) snap.TempMemoryC = mt;
 
                 using var m3 = m.Query("IADLXGPUMetrics3");
-                if (m3 != null && m3.GetInt(19, out int duty).Succeeded()) snap.FanDutyPercent = duty;
+                if (m3 != null && m3.GetInt(19, out int duty).Succeeded() && duty is >= 0 and <= 100) snap.FanDutyPercent = duty;
             }
             catch (Exception ex)
             {
@@ -300,6 +315,38 @@ public sealed partial class AdlxSession : IDisposable
         }
 
         return snap;
+    }
+
+    public int? ReadFps()
+    {
+        lock (_sync)
+        {
+            if (_perf == null) return null;
+            try
+            {
+                if (!_perf.GetPtr(20, out IntPtr p).Succeeded() || p == IntPtr.Zero) return null;
+                using var f = new AdlxObject(p);
+                return f.GetInt(4, out int fps).Succeeded() && fps >= 0 ? fps : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+    }
+
+    public void SetFpsTracking(bool on)
+    {
+        lock (_sync)
+        {
+            try
+            {
+                _perf?.Invoke(on ? 11 : 12);
+            }
+            catch
+            {
+            }
+        }
     }
 
     public int TotalSystemRamMb()

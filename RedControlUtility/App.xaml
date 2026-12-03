@@ -10,6 +10,11 @@
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
 
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Dark" />
+                <ResourceDictionary x:Key="Light" />
+            </ResourceDictionary.ThemeDictionaries>
+
             <wui:Color x:Key="SystemAccentColor">#E5252A</wui:Color>
             <wui:Color x:Key="SystemAccentColorLight1">#FF5A5F</wui:Color>
             <wui:Color x:Key="SystemAccentColorLight2">#FF7A7E</wui:Color>
@@ -18,6 +23,7 @@
             <wui:Color x:Key="SystemAccentColorDark2">#9E1418</wui:Color>
             <wui:Color x:Key="SystemAccentColorDark3">#7A0F12</wui:Color>
 
+            <SolidColorBrush x:Key="AppAccentText" Color="#FF5A5F" />
             <SolidColorBrush x:Key="CurveLineBrush" Color="#FF5A5F" />
             <SolidColorBrush x:Key="CurveGhostBrush" Color="#96AFAFBE" />
             <SolidColorBrush x:Key="CurvePointStrokeBrush" Color="#E5252A" />
@@ -31,13 +37,24 @@
                 <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
                 <Setter Property="BorderThickness" Value="1" />
                 <Setter Property="CornerRadius" Value="8" />
-                <Setter Property="Padding" Value="16" />
+                <Setter Property="Padding" Value="12,10" />
             </Style>
 
             <Style x:Key="SectionTitleStyle" TargetType="TextBlock">
-                <Setter Property="FontSize" Value="16" />
+                <Setter Property="FontSize" Value="14" />
                 <Setter Property="FontWeight" Value="SemiBold" />
-                <Setter Property="Margin" Value="0,0,0,8" />
+                <Setter Property="Margin" Value="0,0,0,2" />
+            </Style>
+
+            <Style x:Key="PageTitleStyle" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="20" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Margin" Value="0,0,0,2" />
+            </Style>
+
+            <Thickness x:Key="ToggleSwitchTopHeaderMargin">0,0,0,2</Thickness>
+            <Style TargetType="ToggleSwitch" BasedOn="{StaticResource DefaultToggleSwitchStyle}">
+                <Setter Property="MinHeight" Value="0" />
             </Style>
         </ResourceDictionary>
     </Application.Resources>
