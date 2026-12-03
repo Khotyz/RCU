@@ -251,7 +251,8 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private IntPtr _windowIcon;
+    private IntPtr _windowIconSmall;
+    private IntPtr _windowIconBig;
 
     private void OnThemeIconChanged()
     {
@@ -263,11 +264,8 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            IntPtr icon = LogoRenderer.CreateIcon(64, ThemeService.Colors.Accent, LogoStyle.Tuned);
-            if (icon == IntPtr.Zero) return;
-            AppWindow.SetIcon(Microsoft.UI.Win32Interop.GetIconIdFromIcon(icon));
-            LogoRenderer.Release(_windowIcon);
-            _windowIcon = icon;
+            IntPtr hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+            LogoRenderer.SetWindowIcons(hwnd, ThemeService.Colors.Accent, ref _windowIconSmall, ref _windowIconBig);
         }
         catch (Exception ex)
         {
@@ -281,11 +279,6 @@ public sealed partial class MainWindow : Window
         {
             string iconPath = System.IO.Path.Combine(AppContext.BaseDirectory, "AppIcon.ico");
             IntPtr hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
-            if (System.IO.File.Exists(iconPath))
-            {
-                AppWindow.SetIcon(iconPath);
-            }
-
             IntPtr hIcon = TrayService.LoadIcon(iconPath);
             _tray.Initialize(hwnd, hIcon, "Red Control Utility");
             ApplyThemedWindowIcon();

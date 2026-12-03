@@ -15,6 +15,30 @@ public static class LogoRenderer
 {
     [DllImport("user32.dll")] private static extern bool DestroyIcon(IntPtr handle);
 
+    [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
+    [DllImport("user32.dll")] private static extern IntPtr SendMessageW(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    public static void SetWindowIcons(IntPtr hwnd, Windows.UI.Color accent, ref IntPtr small, ref IntPtr big)
+    {
+        int smallSize = GetSystemMetrics(49);
+        int bigSize = GetSystemMetrics(11);
+        IntPtr newSmall = CreateIcon(smallSize > 0 ? smallSize : 16, accent, LogoStyle.Tuned);
+        IntPtr newBig = CreateIcon(bigSize > 0 ? bigSize : 32, accent, LogoStyle.Tuned);
+        if (newSmall == IntPtr.Zero || newBig == IntPtr.Zero)
+        {
+            Release(newSmall);
+            Release(newBig);
+            return;
+        }
+
+        SendMessageW(hwnd, 0x0080, IntPtr.Zero, newSmall);
+        SendMessageW(hwnd, 0x0080, (IntPtr)1, newBig);
+        Release(small);
+        Release(big);
+        small = newSmall;
+        big = newBig;
+    }
+
     public static void Release(IntPtr handle)
     {
         if (handle != IntPtr.Zero) DestroyIcon(handle);
