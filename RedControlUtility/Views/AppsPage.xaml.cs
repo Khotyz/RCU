@@ -21,7 +21,7 @@ public sealed partial class AppsPage : Page
     public AppsPage()
     {
         InitializeComponent();
-        foreach (var ed in new[] { FrtcEditor, ChillMinEditor, ChillMaxEditor, RisEditor, RsrEditor, BoostEditor, PowerEditor })
+        foreach (var ed in new[] { FrtcEditor, ChillMinEditor, ChillMaxEditor, RisEditor, RsrEditor, BoostEditor, PowerEditor, DispTempEditor })
             ed.ValueChanged += Changed;
     }
 
@@ -125,7 +125,30 @@ public sealed partial class AppsPage : Page
         PowerCombo.Items.Add(Item(L("Common.Global")));
         PowerCombo.Items.Add(Item(L("Apps.PowerCustom")));
 
+        DispTempCombo.Items.Clear();
+        DispTempCombo.Items.Add(Item(L("Apps.DispUnchanged")));
+        DispTempCombo.Items.Add(Item(L("Apps.PowerCustom")));
+        foreach (var cb in new[] { DispScalingCombo, DispVsrCombo })
+        {
+            cb.Items.Clear();
+            cb.Items.Add(Item(L("Apps.DispUnchanged")));
+            cb.Items.Add(Item(L("Common.On")));
+            cb.Items.Add(Item(L("Common.Off")));
+        }
+
+        BuildRefreshCombo(null);
+
         ConfigureEditors();
+    }
+
+    private void BuildRefreshCombo(int? selected)
+    {
+        DispRefreshCombo.Items.Clear();
+        DispRefreshCombo.Items.Add(Item(L("Apps.DispUnchanged"), null));
+        var rates = DisplayModeService.AvailableRefreshRates();
+        if (selected is > 0 && !rates.Contains(selected.Value)) rates.Add(selected.Value);
+        foreach (int hz in rates.OrderBy(r => r)) DispRefreshCombo.Items.Add(Item($"{hz} Hz", hz));
+        SelectByTag(DispRefreshCombo, selected);
     }
 
     private void BuildAdvancedCombos()
@@ -204,8 +227,25 @@ public sealed partial class AppsPage : Page
         RisEditor.Configure(0, 100, 1, "%", new[] { 50, 80, 100 });
         RsrEditor.Configure(0, 100, 1, "%", new[] { 50, 80, 100 });
         BoostEditor.Configure(c.BoostRange.IsValid ? c.BoostRange.Min : 30, c.BoostRange.IsValid ? c.BoostRange.Max : 100, 1, "%", new[] { 50, 70, 85 });
+        var tr = DisplayTempRange();
+        DispTempEditor.Format = null;
+        DispTempEditor.Configure(tr.Min, tr.Max, Math.Max(1, tr.Step), "K", new[] { 5500, 6500, 7000 }.Where(v => v >= tr.Min && v <= tr.Max));
         PowerEditor.Format = v => $"{v:+0;-0;0}%";
         PowerEditor.Configure(t.PowerRange.IsValid ? t.PowerRange.Min : -50, t.PowerRange.IsValid ? t.PowerRange.Max : 50, 1, "%", new[] { -10, 0, 10 });
+    }
+
+    private static AdlxRange DisplayTempRange()
+    {
+        try
+        {
+            foreach (var d in App.Hardware.ReadDisplays(false, true))
+                if (d.Caps.Temperature && d.Caps.TemperatureRange.IsValid) return d.Caps.TemperatureRange;
+        }
+        catch
+        {
+        }
+
+        return new AdlxRange(2000, 10000, 100);
     }
 
     private static int Def(int? v, int fallback) => v ?? fallback;
@@ -227,6 +267,7 @@ public sealed partial class AppsPage : Page
         Reserve(RsrEditor, RsrCombo);
         Reserve(BoostEditor, BoostCombo);
         Reserve(PowerEditor, PowerCombo);
+        Reserve(DispTempEditor, DispTempCombo);
 
         void ReserveIf(FrameworkElement el, bool on)
         {
@@ -297,6 +338,12 @@ public sealed partial class AppsPage : Page
             SurfaceFormatCombo.SelectedIndex = BoolToTri(g.SurfaceFormatOpt);
             PowerCombo.SelectedIndex = a.PowerLimitPercent.HasValue ? 1 : 0;
             PowerEditor.SetValue(a.PowerLimitPercent ?? 0);
+            var dsp = a.Display ?? new GameDisplaySettings();
+            DispTempCombo.SelectedIndex = dsp.Temperature.HasValue ? 1 : 0;
+            DispTempEditor.SetValue(dsp.Temperature ?? 6500);
+            DispScalingCombo.SelectedIndex = BoolToTri(dsp.GpuScaling);
+            DispVsrCombo.SelectedIndex = BoolToTri(dsp.Vsr);
+            BuildRefreshCombo(dsp.RefreshRate);
 
             var c = App.Hardware.Caps.Graphics;
             AntiLagCombo.IsEnabled = c.AntiLag; AfmfCombo.IsEnabled = c.Afmf;
@@ -324,6 +371,10 @@ public sealed partial class AppsPage : Page
             BoostCombo.IsEnabled = c.Boost;
             var t = App.Hardware.Caps.Tuning;
             PowerCombo.IsEnabled = t.PowerSupported;
+            var dcaps = App.Hardware.ReadDisplays(false, true).FirstOrDefault()?.Caps;
+            DispTempCombo.IsEnabled = dcaps?.Temperature == true;
+            DispScalingCombo.IsEnabled = dcaps?.GpuScaling == true;
+            DispVsrCombo.IsEnabled = dcaps?.Vsr == true;
             UpdateEditorVisibility();
         }
         finally
@@ -356,6 +407,7 @@ public sealed partial class AppsPage : Page
         {
             case "clear":
                 Reset();
+                _app.Display = new GameDisplaySettings();
                 break;
             case "competitive":
                 Reset();
@@ -450,6 +502,11 @@ public sealed partial class AppsPage : Page
         g.TripleBuffer = TriToBool(TripleBufferCombo.SelectedIndex);
         g.SurfaceFormatOpt = TriToBool(SurfaceFormatCombo.SelectedIndex);
         a.PowerLimitPercent = PowerCombo.SelectedIndex == 1 ? PowerEditor.Value : null;
+        a.Display ??= new GameDisplaySettings();
+        a.Display.Temperature = DispTempCombo.SelectedIndex == 1 ? DispTempEditor.Value : null;
+        a.Display.GpuScaling = TriToBool(DispScalingCombo.SelectedIndex);
+        a.Display.Vsr = TriToBool(DispVsrCombo.SelectedIndex);
+        a.Display.RefreshRate = SelTag(DispRefreshCombo);
 
         if (g.Chill == true && g.Frtc == true)
         {
@@ -626,7 +683,8 @@ public sealed partial class AppsPage : Page
             ExecutablePath = exe,
             Source = source,
             Graphics = global.Graphics.Clone(),
-            PowerLimitPercent = global.PowerLimitPercent
+            PowerLimitPercent = global.PowerLimitPercent,
+            Display = global.Display.Clone()
         };
     }
 

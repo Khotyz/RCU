@@ -7,9 +7,9 @@ public sealed class MetricsOverlayService : IDisposable
 {
     public const int ItemUsage = 1, ItemTemp = 2, ItemClock = 4, ItemPower = 8, ItemFan = 16, ItemVram = 32,
         ItemFps = 64, ItemFrametime = 128, ItemCpuUsage = 256, ItemCpuClock = 512, ItemRam = 1024,
-        ItemProcCpu = 2048, ItemProcRam = 4096, ItemApi = 8192;
+        ItemProcCpu = 2048, ItemProcRam = 4096, ItemApi = 8192, ItemLow = 16384, ItemFrameGraph = 32768;
 
-    public const int ItemCount = 14, AllItems = 0x3FFF;
+    public const int ItemCount = 16, AllItems = 0x3FFF, SelectableItems = 0xFFFF, FrameItems = ItemLow | ItemFrameGraph;
     private const int GpuMask = 0x3F, FpsMask = ItemFps | ItemFrametime, SysMask = ItemCpuUsage | ItemCpuClock | ItemRam, ProcMask = ItemProcCpu | ItemProcRam | ItemApi;
     private const int Capacity = 60;
 
@@ -31,18 +31,18 @@ public sealed class MetricsOverlayService : IDisposable
     private static readonly string[] LongKeys =
     {
         "Metric.Usage", "Metric.Temp", "Metric.Clock", "Metric.Power", "Metric.Fan", "Metric.Vram", "Metric.Fps",
-        "Metric.Frametime", "Metric.CpuUsage", "Metric.CpuClock", "Metric.Ram", "Metric.ProcCpu", "Metric.ProcRam", "Metric.Api"
+        "Metric.Frametime", "Metric.CpuUsage", "Metric.CpuClock", "Metric.Ram", "Metric.ProcCpu", "Metric.ProcRam", "Metric.Api", "Metric.OnePercentLow", "Metric.FrameGraph"
     };
 
     private static readonly string[] ShortKeys =
     {
         "MetricShort.Usage", "MetricShort.Temp", "MetricShort.Clock", "MetricShort.Power", "MetricShort.Fan", "MetricShort.Vram", "MetricShort.Fps",
-        "MetricShort.Frametime", "MetricShort.CpuUsage", "MetricShort.CpuClock", "MetricShort.Ram", "MetricShort.ProcCpu", "MetricShort.ProcRam", "MetricShort.Api"
+        "MetricShort.Frametime", "MetricShort.CpuUsage", "MetricShort.CpuClock", "MetricShort.Ram", "MetricShort.ProcCpu", "MetricShort.ProcRam", "MetricShort.Api", "MetricShort.OnePercentLow", "MetricShort.FrameGraph"
     };
 
     private static readonly string[] Samples =
     {
-        "100%", "110 °C", "3000 MHz", "300 W", "5000 RPM", "99.9 GB", "999", "99.9 ms", "100%", "5000 MHz", "99.9 / 128 GB", "100%", "99.9 GB", ""
+        "100%", "110 °C", "3000 MHz", "300 W", "5000 RPM", "99.9 GB", "999", "99.9 ms", "100%", "5000 MHz", "99.9 / 128 GB", "100%", "99.9 GB", "", "999 / 999", "99.9 ms"
     };
 
     private const string ClassName = "RcuMetricsWindow";
@@ -136,6 +136,9 @@ public sealed class MetricsOverlayService : IDisposable
     private string _ramText = "-";
     private double _ramTotal = 1;
     private string _apiText = string.Empty;
+    private float[] _frames = new float[EtwFpsService.RingSize];
+    private int _frameCount;
+    private double _frameAvg = double.NaN, _low01 = double.NaN;
     private CancellationTokenSource? _cts;
     private bool _trackingFps;
     private bool _auto;
@@ -188,6 +191,9 @@ public sealed class MetricsOverlayService : IDisposable
             foreach (var d in _series) Array.Clear(d);
             Array.Fill(_val, double.NaN);
             _apiText = string.Empty;
+            _frames = new float[EtwFpsService.RingSize];
+            _frameCount = 0;
+            _frameAvg = _low01 = double.NaN;
         }
 
         SystemMetricsService.Shared.Reset();
@@ -258,7 +264,7 @@ public sealed class MetricsOverlayService : IDisposable
     }
 
     private bool Graphs => _layout == LayoutPanel;
-    private bool HasGraph(int i) => Graphs && i != 13;
+    private bool HasGraph(int i) => i == 15 || (Graphs && i != 13);
 
     private string Sample(int i) => i == 13 ? (_apiText.Length > 0 ? _apiText : "-") : Samples[i];
 
@@ -331,13 +337,15 @@ public sealed class MetricsOverlayService : IDisposable
     private bool CreateWindow()
     {
         var s = App.Settings.Current;
-        _items = s.MetricsItems & AllItems;
+        _items = s.MetricsItems & SelectableItems;
         if (_items == 0) _items = ItemFps | ItemUsage;
         _layout = Math.Clamp(s.MetricsLayout, 0, 3);
         _corner = s.MetricsCorner;
         _title = App.Hardware.CurrentGpu.Name;
         _scale = Math.Max(1.0, GetDpiForSystem() / 96.0);
-        _order = Enumerable.Range(0, ItemCount).Where(i => (_items & (1 << i)) != 0).ToList();
+        bool compact = _layout is LayoutLine or LayoutGrid;
+        _order = Enumerable.Range(0, ItemCount).Where(i => (_items & (1 << i)) != 0 && !(compact && i == 15)).ToList();
+        if (_order.Count == 0) _order = new List<int> { 6 };
 
         FreeFonts();
         _fontTitle = MakeFont(13, 700);
@@ -382,6 +390,7 @@ public sealed class MetricsOverlayService : IDisposable
         int items = _items;
         int interval = Math.Clamp(App.Settings.Current.SensorIntervalMs, 500, 2000);
         bool needFps = (items & FpsMask) != 0;
+        bool needFrames = _order.Contains(14) || _order.Contains(15);
         if (needFps)
         {
             App.Hardware.SetFpsTracking(true);
@@ -399,6 +408,8 @@ public sealed class MetricsOverlayService : IDisposable
                     Array.Fill(v, double.NaN);
                     string ram = "-", api = string.Empty;
                     double ramTotal = 1;
+                    bool sysSampled = false;
+                    FrameStats? frameStats = null;
 
                     if ((items & GpuMask) != 0)
                     {
@@ -426,7 +437,12 @@ public sealed class MetricsOverlayService : IDisposable
                         }
                         else
                         {
-                            if ((items & ProcMask) == 0) SystemMetricsService.Shared.Sample(true, false);
+                            if ((items & ProcMask) == 0)
+                            {
+                                SystemMetricsService.Shared.Sample(true, false);
+                                sysSampled = true;
+                            }
+
                             if (EtwFpsService.Shared.Start())
                             {
                                 var ef = EtwFpsService.Shared.Read(SystemMetricsService.Shared.TargetPid);
@@ -436,6 +452,16 @@ public sealed class MetricsOverlayService : IDisposable
                                     v[7] = ef.Value.FrametimeMs;
                                 }
                             }
+                        }
+                    }
+
+                    if (needFrames)
+                    {
+                        if ((items & ProcMask) == 0 && !sysSampled) SystemMetricsService.Shared.Sample(true, false);
+                        if (EtwFpsService.Shared.Start())
+                        {
+                            frameStats = EtwFpsService.Shared.ReadFrames(SystemMetricsService.Shared.TargetPid);
+                            if (frameStats != null && !double.IsNaN(frameStats.Low1Fps)) v[14] = frameStats.Low1Fps;
                         }
                     }
 
@@ -468,6 +494,10 @@ public sealed class MetricsOverlayService : IDisposable
                         }
 
                         if (_count < Capacity) _count++;
+                        _frames = frameStats?.Frames ?? new float[EtwFpsService.RingSize];
+                        _frameCount = frameStats?.Count ?? 0;
+                        _frameAvg = frameStats?.AverageMs ?? double.NaN;
+                        _low01 = frameStats?.Low01Fps ?? double.NaN;
                         _ramText = ram;
                         _ramTotal = ramTotal;
                         apiChanged = (items & ItemApi) != 0 && api != _apiText;
@@ -535,6 +565,15 @@ public sealed class MetricsOverlayService : IDisposable
         };
     }
 
+    private static (double Min, double Max) FrameRange(float[] d, int count)
+    {
+        var tail = new float[count];
+        Array.Copy(d, d.Length - count, tail, 0, count);
+        Array.Sort(tail);
+        double p99 = tail[Math.Min(count - 1, (int)(count * 0.99))];
+        return (0, Math.Max(20, p99 * 1.3));
+    }
+
     private static (double Min, double Max) RangeOf(int i, float[] d, int count, double ramTotal)
     {
         float max = 0;
@@ -546,7 +585,7 @@ public sealed class MetricsOverlayService : IDisposable
             2 or 9 => (0, Math.Max(500, max * 1.1)),
             3 => (0, Math.Max(50, max * 1.1)),
             4 => (0, Math.Max(1000, max * 1.1)),
-            6 => (0, Math.Max(60, max * 1.1)),
+            6 or 14 => (0, Math.Max(60, max * 1.1)),
             7 => (0, Math.Max(33, max * 1.1)),
             10 => (0, Math.Max(1, ramTotal)),
             _ => (0, Math.Max(1024, max * 1.1))
@@ -603,8 +642,15 @@ public sealed class MetricsOverlayService : IDisposable
         bool has;
         string ram, api;
         double ramTotal;
+        float[] frames;
+        int frameCount;
+        double frameAvg, low01;
         lock (_gate)
         {
+            frames = _frames;
+            frameCount = _frameCount;
+            frameAvg = _frameAvg;
+            low01 = _low01;
             val = (double[])_val.Clone();
             ser = _series.Select(d => (float[])d.Clone()).ToArray();
             count = _count;
@@ -614,7 +660,13 @@ public sealed class MetricsOverlayService : IDisposable
             ramTotal = _ramTotal;
         }
 
-        string F(int i) => has ? Fmt(i, val[i], ram, api) : "-";
+        string F(int i)
+        {
+            if (!has) return "-";
+            if (i == 14) return double.IsNaN(val[14]) ? "-" : double.IsNaN(low01) ? $"{val[14]:0}" : $"{val[14]:0} / {low01:0}";
+            if (i == 15) return frameCount > 0 && !double.IsNaN(frameAvg) ? $"{frameAvg:0.0} ms" : "-";
+            return Fmt(i, val[i], ram, api);
+        }
 
         if (_layout == LayoutLine)
         {
@@ -675,22 +727,25 @@ public sealed class MetricsOverlayService : IDisposable
                     SelectObject(dc, oldPen);
                     DeleteObject(gridPen);
 
-                    if (count >= 2)
+                    float[] data = i == 15 ? frames : ser[i];
+                    int cnt = i == 15 ? frameCount : count;
+                    int cap = i == 15 ? EtwFpsService.RingSize : Capacity;
+                    if (cnt >= 2)
                     {
-                        var (mn, mx) = RangeOf(i, ser[i], count, ramTotal);
-                        var pts = new POINT[count];
-                        for (int k = 0; k < count; k++)
+                        var (mn, mx) = i == 15 ? FrameRange(data, cnt) : RangeOf(i, data, cnt, ramTotal);
+                        var pts = new POINT[cnt];
+                        for (int k = 0; k < cnt; k++)
                         {
-                            int idx = Capacity - count + k;
-                            double px = gx + (double)idx / (Capacity - 1) * (gw - 1);
-                            double t = Math.Clamp((ser[i][idx] - mn) / (mx - mn), 0, 1);
+                            int idx = cap - cnt + k;
+                            double px = gx + (double)idx / (cap - 1) * (gw - 1);
+                            double t = Math.Clamp((data[idx] - mn) / (mx - mn), 0, 1);
                             pts[k] = new POINT { X = (int)Math.Round(px), Y = gy + gh - 1 - (int)Math.Round(t * (gh - 3)) };
                         }
 
-                        var poly = new POINT[count + 2];
-                        Array.Copy(pts, poly, count);
-                        poly[count] = new POINT { X = pts[count - 1].X, Y = gy + gh - 1 };
-                        poly[count + 1] = new POINT { X = pts[0].X, Y = gy + gh - 1 };
+                        var poly = new POINT[cnt + 2];
+                        Array.Copy(pts, poly, cnt);
+                        poly[cnt] = new POINT { X = pts[cnt - 1].X, Y = gy + gh - 1 };
+                        poly[cnt + 1] = new POINT { X = pts[0].X, Y = gy + gh - 1 };
 
                         IntPtr fb = CreateSolidBrush(fillC);
                         IntPtr oldB = SelectObject(dc, fb);
@@ -702,7 +757,7 @@ public sealed class MetricsOverlayService : IDisposable
 
                         IntPtr lp = CreatePen(0, Math.Max(1, (int)Math.Round(1.5 * _scale)), accC);
                         IntPtr oldLp = SelectObject(dc, lp);
-                        Polyline(dc, pts, count);
+                        Polyline(dc, pts, cnt);
                         SelectObject(dc, oldLp);
                         DeleteObject(lp);
                     }

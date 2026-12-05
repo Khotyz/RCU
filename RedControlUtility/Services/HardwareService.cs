@@ -591,6 +591,8 @@ public sealed class HardwareService : IDisposable
         sb.AppendLine($"{UiHelper.L("Diag.Os")}: {Environment.OSVersion} | {UiHelper.L("Diag.Process64")}: {Environment.Is64BitProcess}");
         sb.AppendLine($"Backend ADLX: {BackendName} (v{AdlxVersion})");
         sb.AppendLine($"Driver check: {DriverCheckService.LastStatus}");
+        sb.AppendLine(GraphicsSystemService.DiagnosticLine(SystemSettingKind.Hags));
+        sb.AppendLine(GraphicsSystemService.DiagnosticLine(SystemSettingKind.Mpo));
         sb.AppendLine();
         sb.AppendLine("--- "+UiHelper.L("Diag.Init")+" ---");
         sb.AppendLine(InitReport);

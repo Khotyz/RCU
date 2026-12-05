@@ -25,6 +25,7 @@ public static class AppPaths
     public static string BaselineFile => Path.Combine(DataDir, "driver-baseline.json");
     public static string ProfilesDir => Path.Combine(DataDir, "profiles");
     public static string ThemesDir => Path.Combine(DataDir, "themes");
+    public static string UvTestFile => Path.Combine(LocalDir, "uvtest.json");
     public static string DriverCheckFile => Path.Combine(LocalDir, "driver-check.json");
     public static string MetricsDailyFile => Path.Combine(LocalDir, "metrics-daily.json");
     public static string AppliesLog => Path.Combine(LocalDir, "applies.log");

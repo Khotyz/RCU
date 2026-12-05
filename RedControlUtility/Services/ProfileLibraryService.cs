@@ -13,7 +13,8 @@ public sealed class ProfileLibraryService
 
     public List<ProfileEntry> List()
     {
-        var list = new List<ProfileEntry> { new(ActiveId, App.CurrentProfile, DateTime.Now, true) };
+        DateTime activeModified = File.Exists(AppPaths.ProfileFile) ? File.GetLastWriteTime(AppPaths.ProfileFile) : DateTime.Now;
+        var list = new List<ProfileEntry> { new(ActiveId, App.CurrentProfile, activeModified, true) };
         try
         {
             if (!Directory.Exists(AppPaths.ProfilesDir)) return list;
@@ -162,10 +163,27 @@ public sealed class ProfileLibraryService
         return target;
     }
 
-    public static string Summary(UtilityProfile p)
+    public static string Meta(ProfileEntry e)
     {
-        string tuning = p.Tuning.HasValues() ? AppliesLogService.Describe(p.Tuning) : UiHelper.L("Profiles.NoTuning");
-        return UiHelper.L("Profiles.RowSummary", p.Architecture.DisplayName(), tuning, p.Apps.Count);
+        return UiHelper.L("Profiles.RowMeta", e.Profile.Architecture.DisplayName(), e.Profile.Apps.Count, e.Modified.ToString("g"));
+    }
+
+    public static List<string> Parts(TuningSettings t)
+    {
+        var parts = new List<string>();
+        if (t.GpuMinMhz != null && t.GpuMaxMhz != null) parts.Add(UiHelper.L("Profiles.T.GpuRange", t.GpuMinMhz, t.GpuMaxMhz));
+        else if (t.GpuMaxMhz != null) parts.Add(UiHelper.L("Profiles.T.GpuMax", t.GpuMaxMhz));
+        else if (t.GpuMinMhz != null) parts.Add(UiHelper.L("Profiles.T.GpuMin", t.GpuMinMhz));
+        if (t.VoltageMv != null) parts.Add(UiHelper.L("Profiles.T.Voltage", t.VoltageMv));
+        if (t.PowerLimitPercent != null) parts.Add(UiHelper.L("Profiles.T.Power", t.PowerLimitPercent.Value > 0 ? $"+{t.PowerLimitPercent.Value}" : t.PowerLimitPercent.Value.ToString()));
+        if (t.VramMaxMhz != null) parts.Add(UiHelper.L("Profiles.T.Vram", t.VramMaxMhz));
+        if (t.VramTiming != null) parts.Add(UiHelper.L("Profiles.T.Timing", UiHelper.L($"Timing.{t.VramTiming}")));
+        if (t.ZeroRpm != null) parts.Add(UiHelper.L(t.ZeroRpm == true ? "Profiles.T.ZeroOn" : "Profiles.T.ZeroOff"));
+        if (t.FanMinRpm != null) parts.Add(UiHelper.L("Profiles.T.FanMin", t.FanMinRpm));
+        if (t.FanTargetRpm != null) parts.Add(UiHelper.L("Profiles.T.FanTarget", t.FanTargetRpm));
+        if (t.FanCurve is { Count: > 0 }) parts.Add(UiHelper.L("Profiles.T.FanCurve", t.FanCurve.Count));
+        if (t.VfStates is { Count: > 0 }) parts.Add(UiHelper.L("Profiles.T.VfCurve", t.VfStates.Count));
+        return parts;
     }
 
     private static string PathFor(string id) => Path.Combine(AppPaths.ProfilesDir, id + ".json");

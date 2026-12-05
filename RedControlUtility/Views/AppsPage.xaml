@@ -169,6 +169,33 @@
                             <ctl:ValueEditor x:Name="PowerEditor" Grid.Row="13" Grid.Column="2" rcu:Loc.Tip="Tip.PowerLimit" />
 
                         </Grid>
+                        <Grid ColumnSpacing="10" RowSpacing="4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="190" />
+                                <ColumnDefinition Width="Auto" MinWidth="170" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Grid.ColumnSpan="3" Margin="0,10,0,0" Style="{StaticResource SectionTitleStyle}" rcu:Loc.Key="Apps.GroupDisplay" rcu:Loc.Tip="Apps.GroupDisplayTip" />
+
+                            <TextBlock Grid.Row="1" Style="{StaticResource RowLabel}" rcu:Loc.Key="Apps.DispTemp" rcu:Loc.Tip="Tip.DispTemp" />
+                            <ComboBox x:Name="DispTempCombo" Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" rcu:Loc.Tip="Tip.DispTemp" SelectionChanged="Field_SelectionChanged" />
+                            <ctl:ValueEditor x:Name="DispTempEditor" Grid.Row="1" Grid.Column="2" rcu:Loc.Tip="Tip.DispTemp" />
+
+                            <TextBlock Grid.Row="2" Style="{StaticResource RowLabel}" rcu:Loc.Key="Apps.DispScaling" rcu:Loc.Tip="Tip.DispScaling" />
+                            <ComboBox x:Name="DispScalingCombo" Grid.Row="2" Grid.Column="1" HorizontalAlignment="Stretch" rcu:Loc.Tip="Tip.DispScaling" SelectionChanged="Field_SelectionChanged" />
+
+                            <TextBlock Grid.Row="3" Style="{StaticResource RowLabel}" rcu:Loc.Key="Apps.DispVsr" rcu:Loc.Tip="Tip.DispVsr" />
+                            <ComboBox x:Name="DispVsrCombo" Grid.Row="3" Grid.Column="1" HorizontalAlignment="Stretch" rcu:Loc.Tip="Tip.DispVsr" SelectionChanged="Field_SelectionChanged" />
+
+                            <TextBlock Grid.Row="4" Style="{StaticResource RowLabel}" rcu:Loc.Key="Apps.DispRefresh" rcu:Loc.Tip="Tip.DispRefresh" />
+                            <ComboBox x:Name="DispRefreshCombo" Grid.Row="4" Grid.Column="1" HorizontalAlignment="Stretch" rcu:Loc.Tip="Tip.DispRefresh" SelectionChanged="Field_SelectionChanged" />
+                            <TextBlock x:Name="DispNote" Grid.Row="5" Grid.ColumnSpan="3" Opacity="0.7" FontSize="12" TextWrapping="Wrap" rcu:Loc.Key="Apps.DispNote" />
+                        </Grid>
                         <Expander x:Name="AdvancedExpander" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12">
                             <Expander.Header><TextBlock Style="{StaticResource SectionTitleStyle}" rcu:Loc.Key="Apps.Advanced" /></Expander.Header>
                             <Grid ColumnSpacing="10" RowSpacing="4">

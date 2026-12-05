@@ -10,6 +10,8 @@ public enum EtwFpsStatus
     Failed
 }
 
+public sealed record FrameStats(float[] Frames, int Count, double AverageMs, double Low1Fps, double Low01Fps);
+
 public sealed unsafe class EtwFpsService
 {
     public static EtwFpsService Shared { get; } = new();
@@ -93,7 +95,13 @@ public sealed unsafe class EtwFpsService
         public int Count;
         public long First, Last;
         public long LastSeen;
+        public long PrevTs;
+        public float[] Ring = new float[RingSize];
+        public int Head, RingCount;
     }
+
+    public const int RingSize = 500;
+    private const int MinFramesForLows = 100;
 
     private static readonly object Gate = new();
     private static readonly Dictionary<uint, Window> Windows = new();
@@ -246,6 +254,18 @@ public sealed unsafe class EtwFpsService
                 Windows[pid] = w;
             }
 
+            if (w.PrevTs != 0 && _freq > 0)
+            {
+                double ms = (ts - w.PrevTs) * 1000.0 / _freq;
+                if (ms > 0 && ms < 2000)
+                {
+                    w.Ring[w.Head] = (float)ms;
+                    w.Head = (w.Head + 1) % RingSize;
+                    if (w.RingCount < RingSize) w.RingCount++;
+                }
+            }
+
+            w.PrevTs = ts;
             if (w.Count == 0) w.First = ts;
             w.Last = ts;
             w.Count++;
@@ -274,6 +294,44 @@ public sealed unsafe class EtwFpsService
             double ft = sec * 1000.0 / (n - 1);
             return ((int)Math.Round(1000.0 / ft), ft);
         }
+    }
+
+    public FrameStats? ReadFrames(uint pid)
+    {
+        if (Status != EtwFpsStatus.Running || pid == 0) return null;
+        float[] ordered;
+        int n;
+        lock (Gate)
+        {
+            if (!Windows.TryGetValue(pid, out var w) || w.RingCount < 2) return null;
+            n = w.RingCount;
+            ordered = new float[RingSize];
+            for (int k = 0; k < n; k++) ordered[RingSize - n + k] = w.Ring[(w.Head - n + k + RingSize * 2) % RingSize];
+        }
+
+        double avg = 0;
+        for (int k = RingSize - n; k < RingSize; k++) avg += ordered[k];
+        avg /= n;
+        double low1 = double.NaN, low01 = double.NaN;
+        if (n >= MinFramesForLows)
+        {
+            var sorted = new float[n];
+            Array.Copy(ordered, RingSize - n, sorted, 0, n);
+            Array.Sort(sorted);
+            low1 = LowFps(sorted, 0.01);
+            low01 = LowFps(sorted, 0.001);
+        }
+
+        return new FrameStats(ordered, n, avg, low1, low01);
+    }
+
+    private static double LowFps(float[] ascending, double fraction)
+    {
+        int take = Math.Max(1, (int)Math.Ceiling(ascending.Length * fraction));
+        double sum = 0;
+        for (int k = 0; k < take; k++) sum += ascending[ascending.Length - 1 - k];
+        double avg = sum / take;
+        return avg > 0 ? 1000.0 / avg : double.NaN;
     }
 
     public void Stop()

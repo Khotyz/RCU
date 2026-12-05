@@ -2,7 +2,7 @@
 
 A small, open-source control panel for AMD Radeon graphics cards on Windows. Unofficial community project, not affiliated with AMD.
 
-![version](https://img.shields.io/badge/version-0.3.4-blue)
+![version](https://img.shields.io/badge/version-0.3.5-blue)
 
 ## What is RCU?
 
@@ -16,7 +16,7 @@ RCU replaces AMD Software (Adrenalin) for everyday use. Install only the AMD gra
 
 It works with Radeon cards from Polaris (RX 400/500) to RDNA 4, uses very little memory and CPU, and does not need AMD Software to be installed or running.
 
-> **Status:** version 0.3.4, early release. Not every driver and GPU combination behaves the same. If an option does not respond, **Settings → Diagnostics** shows exactly what the driver answered. See [Troubleshooting](#troubleshooting).
+> **Status:** version 0.3.5, early release. Not every driver and GPU combination behaves the same. If an option does not respond, **Settings → Diagnostics** shows exactly what the driver answered. See [Troubleshooting](#troubleshooting).
 
 ## Install
 
@@ -68,6 +68,8 @@ GPU model, architecture, memory, driver version, BIOS, subsystem ID, PCIe link (
 
 Each game can also run a program when it starts and another when it closes, for example to start a monitoring tool. The program runs hidden, without a shell. Commands are never imported: a profile loaded from a file has them removed, so a shared profile cannot run anything on your PC.
 
+**Display while the game runs.** Each game profile also has a Display section: color temperature, GPU scaling, Virtual Super Resolution and refresh rate. They apply to the main display only while the game runs and are restored when it closes, for example 7000 K with scaling off for one shooter and 5500 K with VSR on for another game on the same PC. Anything left on Unchanged is not touched, and a game that uses the global profile gets the global profile's display settings. While a game's display settings are active, the settings drift check for the display pauses so it does not undo them.
+
 When a game closes, your previous values are always restored.
 
 ### Tuning
@@ -87,7 +89,7 @@ Per-monitor options: FreeSync, Virtual Super Resolution, GPU scaling, integer sc
 
 ### Profiles
 
-Keep as many profiles as you need, for example one per undervolt or overclock experiment. The page lists every profile with its GPU generation, a short tuning summary and how many apps it covers. The **Active** one is the profile RCU applies at startup and enforces while running.
+Keep as many profiles as you need, for example one per undervolt or overclock experiment. The page lists every profile as a card with its GPU generation, how many apps it covers, when it was last edited, and one readable tag per saved setting, such as GPU range, voltage, power limit, VRAM clock, memory timing and fan settings. The **Active** one is the profile RCU applies at startup and enforces while running.
 
 - **New profile** creates an empty profile for your GPU.
 - **Activate** saves the current profile back into the library, makes the chosen one active and applies it right away. A profile with no tuning puts the GPU back to factory values. If the profile was made for another GPU generation, RCU asks before applying it.
@@ -107,7 +109,16 @@ Language (Brazilian Portuguese, English, Spanish, Simplified Chinese), apply mod
 
 **Export all and Import all** (Settings, General) save and restore everything in one zip: `profile.json`, `settings.json`, your `themes` folder and the last 7 days of logs (each log is cut to its last 256 KB). Importing asks "Overwrite current configuration?" first, replaces the profile, settings and themes, and offers to restart the app so the new files are the ones in use. Logs in a backup are for reading only and are not restored.
 
+**Advanced.** The Advanced card in Settings holds two tools.
+
+- **Hardware-Accelerated GPU Scheduling** toggle. It writes `HwSchMode` in `HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers` (2 is on, 1 is off). It needs administrator rights and a Windows restart. If RCU is not elevated it shows "Run as administrator to change this" and writes nothing. After a change RCU asks **Restart now** or **Later** and keeps showing "restart pending" until Windows has restarted. On a Windows build without HAGS the toggle is disabled and says "Not available on this Windows build".
+- **Test undervolt stability.** RCU applies the next voltage step (minus 25 mV from the factory voltage, or 10 mV lower than the undervolt you already have), then runs 10 minutes idle, 5 minutes of light synthetic GPU load and 5 minutes of heavy synthetic GPU load. The load is a small compute shader that RCU runs on your AMD GPU and stops when the test ends. A progress bar shows the phase and the time left, and **Stop** ends the test at any moment. During the test RCU counts driver resets (TDR, event 4101) and critical or error hardware events (WHEA). If anything shows up, the test stops, RCU goes back to your previous settings and says "Voltage too low at -25 mV, reverted". If it finishes clean, RCU reports the result, suggests the next step (-35 mV, -45 mV and so on) and offers to apply the tested voltage through the normal safe apply. The previous settings are restored in every case unless you choose to apply. Closing the app cancels the test and restores your settings. If the PC restarts during the test, the next start shows which voltage was being tested so you can treat it as unstable. The test is not available in safe mode.
+
+**Diagnostics and History** are collapsed sections in Settings, closed by default so the page stays short. Click the title to open them. The Copy, Open logs and Report a problem buttons stay visible even when Diagnostics is collapsed.
+
 **History** (Settings) shows the last 20 lines of `applies.log`, one line per tuning change in the format `<timestamp> | <operation> | <diff> | <result>`. The file lives in `%LOCALAPPDATA%\RedControlUtility` and is trimmed automatically.
+
+**Disable MPO** (Settings, Advanced) writes `OverlayTestMode` = 5 in `HKLM\SOFTWARE\Microsoft\Windows\Dwm` and removes it when you turn the toggle off. It is a workaround for flickering on multi-monitor setups with FreeSync, and the flickering is not caused by RCU. It needs administrator rights and a Windows restart, with the same "Run as administrator to change this" message and the same **Restart now** or **Later** prompt as HAGS. **Settings → Diagnostics** also shows the HAGS and MPO state read from the registry.
 
 **Driver update banner.** Once a day RCU reads the AMD driver page that matches your GPU generation (RDNA 1 to RDNA 4 use the unified Adrenalin driver; Polaris and Vega use their own branch, which can carry a different version number) and, if a newer Adrenalin version than the installed one is listed, shows "Driver update available: <new> (you have <current>)" with an **Open AMD page** button. The answer is cached for 24 hours in `driver-check.json`. RCU never downloads or installs a driver. This is the only network request RCU makes besides the update check, and both follow the **Check for updates** switch. If the installed Adrenalin version cannot be read, the banner stays hidden. **Check driver now** in Settings repeats the lookup immediately and tells you the result, and **Settings → Diagnostics** shows the last driver check status.
 
@@ -161,7 +172,7 @@ RCU has two overlays. Both are drawn on top of the game as a separate window. Th
 | Group | Metrics |
 |---|---|
 | GPU | usage, temperature, clock, power, fan speed, VRAM used |
-| Game | FPS, frametime, game process CPU, game process RAM, graphics API |
+| Game | FPS, frametime, 1% low FPS, frame time graph, game process CPU, game process RAM, graphics API |
 | System | CPU usage, CPU clock, RAM used |
 
 **Layouts.** Pick how the overlay looks. All of them follow the active theme.
@@ -175,7 +186,9 @@ RCU has two overlays. Both are drawn on top of the game as a separate window. Th
 
 **Open when a game starts.** An option shows the metrics overlay when a game with a profile starts and hides it when the game closes. The shortcut still works at any time.
 
-**FPS and frametime.** The FPS value comes from the AMD driver, so nothing is injected into the game. It is a once per second reading: frametime is shown as the average (1000 divided by FPS), not per frame, and 1% lows are not available. On older GPUs that use the legacy backend (such as Polaris) the driver reports nothing, so RCU uses the method below.
+**FPS and frametime.** The FPS value comes from the AMD driver, so nothing is injected into the game. It is a once per second reading, and the **Frametime** item is the average over that reading (1000 divided by FPS). On older GPUs that use the legacy backend (such as Polaris) the driver reports nothing, so RCU uses the method below.
+
+**1% low FPS and the frame time graph.** Both are opt-in items, off until you tick them, and the default presets do not include them. They are measured per frame, not derived from FPS. RCU keeps the time between the last 500 presented frames (about 8 seconds at 60 FPS, 2 KB per game window) from the same Windows frame presentation events described below, on every GPU generation including RDNA. The FPS item can keep coming from the driver at the same time. **1% low** is the average FPS of the slowest 1% of those frames, with the 0.1% low next to it, and both show a dash until 100 frames are collected. The **frame time graph** is a sparkline of the 500 frames, shown in the Panel and List layouts. Because they use the event stream, they need RCU to run as administrator, or your user to be in the Performance Log Users group, and show a dash without it.
 
 **FPS on Polaris and older GPUs.** When RCU needs these events and does not have permission, a bar offers to restart as administrator. It only appears when the FPS reading actually fails, never on startup. When the driver does not provide FPS, RCU reads the Windows frame presentation events (the same public event stream PresentMon uses). Nothing is injected into the game. It needs RCU to run as administrator, or your user to be in the Performance Log Users group, and it gives the real average frametime instead of 1000 divided by FPS. Without that permission the FPS items show a dash.
 
@@ -242,7 +255,8 @@ FSR upgrade needs RDNA 2 or newer (RX 6000 and up). On older cards the option is
 - Sensors only run while the Dashboard is open.
 - When minimized to the tray, the sensors stop, the current page is released and the app trims its memory right away. After that it runs a light cleanup every minute and a full one every five minutes, so memory does not pile up while the app sits in the tray.
 - Background checks (settings drift, game detection) are light and skip work when nothing changed. Game detection reads the process list with a single native call and almost no memory churn, so the app's memory stays flat while it sits in the tray.
-- The overlay samples only while it is on screen.
+- The overlay samples only while it is on screen. The frame ring buffer (500 floats per game window) exists only while the frame items are shown and is about 100 KB at most.
+- The undervolt stability test uses about 200 KB of managed memory while it runs, plus the GPU buffers of the synthetic load, and nothing when idle. HAGS, MPO and per-game display settings cost nothing between changes.
 - A Debug build with the debugger attached uses 2 to 3 times more memory. Measure a Release build started outside Visual Studio.
 - `--apply` and `--launch` never create a window.
 

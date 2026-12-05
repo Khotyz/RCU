@@ -266,6 +266,7 @@ public sealed partial class MainWindow : Window
         {
             IntPtr hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
             LogoRenderer.SetWindowIcons(hwnd, ThemeService.Colors.Accent, ref _windowIconSmall, ref _windowIconBig);
+            TaskbarIdentity.Apply(hwnd, ThemeService.Colors.Accent);
         }
         catch (Exception ex)
         {
@@ -294,6 +295,7 @@ public sealed partial class MainWindow : Window
             _tray.ExitRequested += ExitApp;
             Closed += (_, _) =>
             {
+                UndervoltTestService.Shared.CancelAndWait(12000);
                 App.Engine.ActiveChanged -= OnEngineActiveChanged;
                 App.TuningPersistence.DriftDetected -= OnDriftDetected;
                 TuningPersistenceService.StateChanged -= OnTuningStateChanged;

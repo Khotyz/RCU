@@ -24,6 +24,8 @@ public sealed class DisplayPersistenceService : IDisposable
     [DllImport("powrprof.dll")]
     private static extern uint PowerUnregisterSuspendResumeNotification(IntPtr handle);
 
+    public static volatile bool Paused;
+
     private readonly object _lock = new();
     private Timer? _timer;
     private Timer? _resumeTimer;
@@ -114,6 +116,7 @@ public sealed class DisplayPersistenceService : IDisposable
 
     public void Reapply(bool includeColor = false)
     {
+        if (Paused) return;
         if (!Monitor.TryEnter(_lock)) return;
         try
         {

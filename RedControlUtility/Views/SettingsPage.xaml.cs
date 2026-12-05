@@ -24,13 +24,18 @@ public sealed partial class SettingsPage : Page
     {
         base.OnNavigatedTo(e);
         App.Localization.LanguageChanged += Load;
+        UndervoltTestService.Shared.Progress += OnUvProgress;
+        UndervoltTestService.Shared.Finished += OnUvFinished;
         Load();
+        RefreshUv();
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
         base.OnNavigatedFrom(e);
         App.Localization.LanguageChanged -= Load;
+        UndervoltTestService.Shared.Progress -= OnUvProgress;
+        UndervoltTestService.Shared.Finished -= OnUvFinished;
         App.Settings.Save();
     }
 
@@ -104,6 +109,7 @@ public sealed partial class SettingsPage : Page
 
             LiveWarnBar.Title = L("Settings.LiveWarnTitle");
             LiveWarnBar.Message = L("Settings.LiveWarnBanner");
+            RefreshSystemSettings();
             LoadDiagnosticsAsync();
             LoadTdrAsync();
             LoadHistory();
@@ -195,6 +201,139 @@ public sealed partial class SettingsPage : Page
         {
             LogService.Error($"Power trend: {ex.Message}");
         }
+    }
+
+    private static string Clock(TimeSpan t) => $"{(int)Math.Max(0, t.TotalMinutes)}:{Math.Max(0, t.Seconds):00}";
+
+    private void RefreshUv()
+    {
+        var svc = UndervoltTestService.Shared;
+        SetUvRunning(svc.IsRunning);
+        if (svc.IsRunning && svc.LastProgress != null) ShowUvProgress(svc.LastProgress);
+        if (!svc.IsRunning && UndervoltTestService.TakeInterrupted() is int offset)
+            Show(UvResultBar, InfoBarSeverity.Warning, L("Uv.Interrupted", offset));
+        UvStartButton.IsEnabled = !svc.IsRunning && App.Hardware.Caps.Tuning.AnyTuning && !App.SafeMode;
+    }
+
+    private void SetUvRunning(bool running)
+    {
+        UvStartButton.Visibility = running ? Visibility.Collapsed : Visibility.Visible;
+        UvStopButton.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
+        UvStopButton.IsEnabled = running;
+        UvBar.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
+        UvPhaseText.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
+        if (!running)
+        {
+            UvBar.Value = 0;
+            UvPhaseText.Text = string.Empty;
+        }
+    }
+
+    private void ShowUvProgress(UvProgress p)
+    {
+        string phase = p.Phase switch { UvPhase.Idle => L("Uv.PhaseIdle"), UvPhase.Light => L("Uv.PhaseLight"), _ => L("Uv.PhaseHeavy") };
+        UvBar.Value = p.Percent;
+        UvPhaseText.Text = L("Uv.Progress", p.OffsetMv, phase, Clock(p.PhaseRemaining), Clock(p.TotalRemaining));
+    }
+
+    private void OnUvProgress(UvProgress p) => DispatcherQueue.TryEnqueue(() => ShowUvProgress(p));
+
+    private void OnUvFinished(UvResult r) => DispatcherQueue.TryEnqueue(async () =>
+    {
+        SetUvRunning(false);
+        UvStartButton.IsEnabled = App.Hardware.Caps.Tuning.AnyTuning && !App.SafeMode;
+        var severity = r.Outcome switch
+        {
+            UvOutcome.Stable => InfoBarSeverity.Success,
+            UvOutcome.Unstable => InfoBarSeverity.Warning,
+            UvOutcome.Cancelled => InfoBarSeverity.Informational,
+            UvOutcome.Blocked => InfoBarSeverity.Warning,
+            _ => InfoBarSeverity.Error
+        };
+        Show(UvResultBar, severity, r.Detail);
+        if (r.Outcome == UvOutcome.Stable && r.Tested != null)
+        {
+            var answer = await ConfirmAsync(XamlRoot, L("Uv.Title"), L("Uv.ApplyAsk", r.OffsetMv), L("Uv.ApplyNow", r.OffsetMv), L("Common.Later"));
+            if (answer == ContentDialogResult.Primary)
+            {
+                var (report, kept) = await ApplyTuningSafeAsync(XamlRoot, r.Tested);
+                Show(UvResultBar, kept && report.AnyOk ? InfoBarSeverity.Success : InfoBarSeverity.Warning, kept && report.AnyOk ? L("Uv.Applied", r.OffsetMv) : L("Uv.NotApplied"));
+            }
+        }
+    });
+
+    private async void UvStart_Click(object sender, RoutedEventArgs e)
+    {
+        var svc = UndervoltTestService.Shared;
+        if (svc.IsRunning) return;
+        var before = await Task.Run(() => App.Hardware.ReadTuning());
+        var plan = UndervoltTestService.BuildTest(before);
+        if (plan.Test == null)
+        {
+            Show(UvResultBar, InfoBarSeverity.Warning, plan.Error);
+            return;
+        }
+
+        var answer = await ConfirmAsync(XamlRoot, L("Uv.Title"), L("Uv.Confirm", plan.Offset), L("Uv.Start"), L("Common.Cancel"));
+        if (answer != ContentDialogResult.Primary) return;
+        UvResultBar.IsOpen = false;
+        SetUvRunning(true);
+        UvBar.Value = 0;
+        UvPhaseText.Text = L("Uv.Preparing");
+        _ = svc.RunAsync();
+    }
+
+    private void UvStop_Click(object sender, RoutedEventArgs e)
+    {
+        UvStopButton.IsEnabled = false;
+        UndervoltTestService.Shared.Cancel();
+    }
+
+    private void RefreshSystemSettings()
+    {
+        var hags = GraphicsSystemService.Read(SystemSettingKind.Hags);
+        HagsToggle.IsOn = hags.On;
+        HagsToggle.IsEnabled = hags.Available;
+        HagsStatus.Text = SystemStatus(SystemSettingKind.Hags);
+        var mpo = GraphicsSystemService.Read(SystemSettingKind.Mpo);
+        MpoToggle.IsOn = mpo.On;
+        MpoToggle.IsEnabled = mpo.Available;
+        MpoStatus.Text = SystemStatus(SystemSettingKind.Mpo);
+    }
+
+    private static string SystemStatus(SystemSettingKind kind)
+    {
+        string text = GraphicsSystemService.Describe(kind);
+        if (GraphicsSystemService.Read(kind).Available && !ProcessElevation.IsElevated()) text += ". " + L("System.NeedsAdmin");
+        return text;
+    }
+
+    private async void SystemToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading || sender is not ToggleSwitch toggle) return;
+        var kind = ReferenceEquals(toggle, HagsToggle) ? SystemSettingKind.Hags : SystemSettingKind.Mpo;
+        bool want = toggle.IsOn;
+        var result = await Task.Run(() => GraphicsSystemService.Write(kind, want));
+        if (result != SystemWriteResult.Ok)
+        {
+            _loading = true;
+            toggle.IsOn = !want;
+            _loading = false;
+            if (result == SystemWriteResult.NeedsAdmin)
+            {
+                ProcessElevation.Request();
+                Show(StatusBar, InfoBarSeverity.Warning, L("System.NeedsAdmin"));
+            }
+            else if (result == SystemWriteResult.Unavailable) Show(StatusBar, InfoBarSeverity.Warning, L("System.Unavailable"));
+            else Show(StatusBar, InfoBarSeverity.Error, L("System.WriteFailed"));
+            return;
+        }
+
+        RefreshSystemSettings();
+        var answer = await ConfirmAsync(XamlRoot, L("System.RebootTitle"), L("System.RebootText"), L("System.RestartNow"), L("Common.Later"));
+        if (answer == ContentDialogResult.Primary) GraphicsSystemService.Restart();
+        else Show(StatusBar, InfoBarSeverity.Informational, L("System.RebootTitle"), L("System.RebootText"));
+        LoadDiagnosticsAsync();
     }
 
     private void ExportAll_Click(object sender, RoutedEventArgs e)

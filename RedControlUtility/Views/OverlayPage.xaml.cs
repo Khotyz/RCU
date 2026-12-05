@@ -115,6 +115,7 @@ public sealed partial class OverlayPage : Page
         (MetricPowerBox, MetricsOverlayService.ItemPower), (MetricFanBox, MetricsOverlayService.ItemFan), (MetricVramBox, MetricsOverlayService.ItemVram),
         (MetricFpsBox, MetricsOverlayService.ItemFps), (MetricFrametimeBox, MetricsOverlayService.ItemFrametime), (MetricProcCpuBox, MetricsOverlayService.ItemProcCpu),
         (MetricProcRamBox, MetricsOverlayService.ItemProcRam), (MetricApiBox, MetricsOverlayService.ItemApi),
+        (MetricLowBox, MetricsOverlayService.ItemLow), (MetricFrameGraphBox, MetricsOverlayService.ItemFrameGraph),
         (MetricCpuUsageBox, MetricsOverlayService.ItemCpuUsage), (MetricCpuClockBox, MetricsOverlayService.ItemCpuClock), (MetricRamBox, MetricsOverlayService.ItemRam),
     };
 

@@ -82,6 +82,12 @@ public static class UpdateService
             using var res = await Http.GetAsync(url, ct).ConfigureAwait(false);
             if (!res.IsSuccessStatusCode)
             {
+                if (res.StatusCode is System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.TooManyRequests)
+                {
+                    LogService.Warn($"Atualização: API do GitHub respondeu {(int)res.StatusCode}, usando o caminho alternativo.");
+                    return await CheckFallbackAsync(ct).ConfigureAwait(false);
+                }
+
                 return (null, UiHelper.L("Err.GitHubStatus", (int)res.StatusCode));
             }
 
@@ -122,13 +128,7 @@ public static class UpdateService
                 }
             }
 
-            var info = new UpdateInfo(tag, version, page, assetUrl, assetName, notes);
-            bool newer = version > Current;
-            bool hasFiles = assetUrl != null;
-            Available = newer && hasFiles ? info : null;
-            LogService.Info($"Atualização: instalada {CurrentText}, GitHub {tag} ({version}) => {(Available != null ? "nova versão disponível" : newer ? "release ainda sem Setup ou Portable, ignorada" : "já está atualizado")}");
-            if (Available != null) Found?.Invoke(Available);
-            return (info, null);
+            return Publish(new UpdateInfo(tag, version, page, assetUrl, assetName, notes));
         }
         catch (OperationCanceledException)
         {
@@ -137,6 +137,62 @@ public static class UpdateService
         catch (Exception ex)
         {
             LogService.Warn($"Atualização: falha na verificação ({ex.Message})");
+            return (null, ex.Message);
+        }
+    }
+
+    private static (UpdateInfo? Info, string? Error) Publish(UpdateInfo info)
+    {
+        bool newer = info.Version > Current;
+        bool hasFiles = info.AssetUrl != null;
+        Available = newer && hasFiles ? info : null;
+        LogService.Info($"Atualização: instalada {CurrentText}, GitHub {info.Tag} ({info.Version}) => {(Available != null ? "nova versão disponível" : newer ? "release ainda sem Setup ou Portable, ignorada" : "já está atualizado")}");
+        if (Available != null) Found?.Invoke(Available);
+        return (info, null);
+    }
+
+    private static async Task<(UpdateInfo? Info, string? Error)> CheckFallbackAsync(CancellationToken ct)
+    {
+        try
+        {
+            using var handler = new HttpClientHandler { AllowAutoRedirect = false };
+            using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(10) };
+            client.DefaultRequestHeaders.UserAgent.ParseAdd($"RedControlUtility/{CurrentText}");
+            using var res = await client.GetAsync($"https://github.com/{Owner}/{Repo}/releases/latest", ct).ConfigureAwait(false);
+            string location = res.Headers.Location?.ToString() ?? string.Empty;
+            int cut = location.LastIndexOf("/releases/tag/", StringComparison.OrdinalIgnoreCase);
+            if (cut < 0) return (null, UiHelper.L("Err.GitHubStatus", (int)res.StatusCode));
+
+            string tag = Uri.UnescapeDataString(location[(cut + "/releases/tag/".Length)..]);
+            var version = ParseVersion(tag);
+            if (version == null) return (null, UiHelper.L("Err.ReleaseNoVersion"));
+
+            string text = $"{version.Major}.{version.Minor}.{version.Build}";
+            string baseUrl = $"https://github.com/{Owner}/{Repo}/releases/download/{Uri.EscapeDataString(tag)}/";
+            string? assetUrl = null;
+            string assetName = string.Empty;
+            foreach (string name in new[] { $"RCU-Setup-{text}.exe", $"RCU-Portable-{text}.zip" })
+            {
+                using var head = new HttpRequestMessage(HttpMethod.Head, baseUrl + name);
+                using var probe = await client.SendAsync(head, ct).ConfigureAwait(false);
+                int code = (int)probe.StatusCode;
+                if (code == 200 || code == 302)
+                {
+                    assetUrl = baseUrl + name;
+                    assetName = name;
+                    break;
+                }
+            }
+
+            return Publish(new UpdateInfo(tag, version, $"https://github.com/{Owner}/{Repo}/releases/tag/{tag}", assetUrl, assetName, string.Empty));
+        }
+        catch (OperationCanceledException)
+        {
+            return (null, UiHelper.L("Err.Timeout"));
+        }
+        catch (Exception ex)
+        {
+            LogService.Warn($"Atualização: caminho alternativo falhou ({ex.Message})");
             return (null, ex.Message);
         }
     }

@@ -34,6 +34,7 @@ public partial class App : Application
 
     public App()
     {
+        TaskbarIdentity.SetProcessId();
         InitializeComponent();
         UnhandledException += (_, e) =>
         {
@@ -281,6 +282,7 @@ public partial class App : Application
         try
         {
             LogService.Warn($"Instabilidade da GPU detectada ({what}).");
+            if (UndervoltTestService.NotifyInstability(what)) return;
             if (!Settings.Current.AutoResetOnInstability) return;
             bool hadTuning = CurrentProfile.Tuning.HasValues();
             if (!hadTuning) return;

@@ -69,6 +69,8 @@ public sealed class AppSettings
     public bool HideAdminNotice { get; set; }
     public string LastKnownDriverVersion { get; set; } = string.Empty;
     public string DismissedDriverVersion { get; set; } = string.Empty;
+    public long HagsChangedUtc { get; set; }
+    public long MpoChangedUtc { get; set; }
 
     public bool CheckForUpdates { get; set; } = true;
     public AdlxBackendKind Backend { get; set; } = AdlxBackendKind.Auto;

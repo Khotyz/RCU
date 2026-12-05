@@ -98,7 +98,25 @@ public sealed partial class ProfilesPage : Page
         }
 
         stack.Children.Add(head);
-        stack.Children.Add(new TextBlock { Text = ProfileLibraryService.Summary(entry.Profile), Opacity = 0.75, TextWrapping = TextWrapping.Wrap });
+        stack.Children.Add(new TextBlock { Text = ProfileLibraryService.Meta(entry), Opacity = 0.7, FontSize = 12, TextWrapping = TextWrapping.Wrap });
+
+        var chips = new RedControlUtility.Controls.WrapPanel { HorizontalSpacing = 6, VerticalSpacing = 6, Margin = new Thickness(0, 2, 0, 0) };
+        var parts = ProfileLibraryService.Parts(entry.Profile.Tuning);
+        if (parts.Count == 0) parts.Add(L("Profiles.NoTuning"));
+        foreach (string part in parts)
+        {
+            chips.Children.Add(new Border
+            {
+                Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(colors.Surface),
+                BorderBrush = new Microsoft.UI.Xaml.Media.SolidColorBrush(colors.Border),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(8, 3, 8, 3),
+                Child = new TextBlock { Text = part, FontSize = 13, Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(colors.Text) }
+            });
+        }
+
+        stack.Children.Add(chips);
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 2, 0, 0) };
         if (!entry.Active) buttons.Children.Add(RowButton("Profiles.Activate", entry.Id, Activate_Click, true));

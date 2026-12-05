@@ -33,6 +33,7 @@ public static class LogoRenderer
 
         SendMessageW(hwnd, 0x0080, IntPtr.Zero, newSmall);
         SendMessageW(hwnd, 0x0080, (IntPtr)1, newBig);
+        LogService.Info($"Window icon applied: hwnd 0x{hwnd.ToInt64():X}, small {smallSize}px, big {bigSize}px, accent #{accent.R:X2}{accent.G:X2}{accent.B:X2}");
         Release(small);
         Release(big);
         small = newSmall;

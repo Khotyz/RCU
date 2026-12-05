@@ -57,6 +57,8 @@
                             <TextBlock rcu:Loc.Key="Settings.MetricsGroupGame" Opacity="0.7" />
                             <CheckBox x:Name="MetricFpsBox" rcu:Loc.Key="Metric.Fps" Click="Metrics_Changed" />
                             <CheckBox x:Name="MetricFrametimeBox" rcu:Loc.Key="Metric.Frametime" Click="Metrics_Changed" />
+                            <CheckBox x:Name="MetricLowBox" rcu:Loc.Key="Metric.OnePercentLow" rcu:Loc.Tip="Metric.OnePercentLowTip" Click="Metrics_Changed" />
+                            <CheckBox x:Name="MetricFrameGraphBox" rcu:Loc.Key="Metric.FrameGraph" rcu:Loc.Tip="Metric.FrameGraphTip" Click="Metrics_Changed" />
                             <CheckBox x:Name="MetricProcCpuBox" rcu:Loc.Key="Metric.ProcCpu" Click="Metrics_Changed" />
                             <CheckBox x:Name="MetricProcRamBox" rcu:Loc.Key="Metric.ProcRam" Click="Metrics_Changed" />
                             <CheckBox x:Name="MetricApiBox" rcu:Loc.Key="Metric.Api" Click="Metrics_Changed" />

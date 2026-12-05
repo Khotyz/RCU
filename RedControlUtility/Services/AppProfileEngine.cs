@@ -17,6 +17,8 @@ public sealed class AppProfileEngine : IDisposable
     private GraphicsSettings? _restoreGraphics;
     private TuningSettings? _restoreTuning;
     private bool? _restoreFsr;
+    private (int Index, DisplaySettings Settings)? _restoreDisplay;
+    private int _restoreRefresh;
     private readonly HashSet<uint> _family = new();
     private DateTime _activatedAt = DateTime.UtcNow;
     private DateTime _lastMatch = DateTime.UtcNow;
@@ -297,6 +299,8 @@ public sealed class AppProfileEngine : IDisposable
             foreach (var item in rt.Items) report.Add(item.Feature, item.Result);
         }
 
+        ApplyGameDisplay(src.Display, profile.Name, report);
+
         LastReport = report;
         _active = profile;
         RunCommand(profile.RunOnStart, profile.Name, "start");
@@ -327,6 +331,8 @@ public sealed class AppProfileEngine : IDisposable
                 var r = DriverFsrService.Set(_restoreFsr.Value);
                 LogService.Info($"Restaurar FSR no driver: {(r.Ok ? "ok" : "falhou")} - {r.Message}");
             }
+
+            RestoreGameDisplay();
         }
 
         if (profile != null) RunCommand(profile.RunOnExit, profile.Name, "exit");
@@ -336,6 +342,88 @@ public sealed class AppProfileEngine : IDisposable
         _restoreTuning = null;
         _restoreFsr = null;
         ActiveChanged?.Invoke(null);
+    }
+
+    private void ApplyGameDisplay(GameDisplaySettings? d, string name, ApplyReport report)
+    {
+        _restoreDisplay = null;
+        _restoreRefresh = 0;
+        if (d == null || d.IsEmpty) return;
+        try
+        {
+            DisplayPersistenceService.Paused = true;
+            var displays = _hardware.ReadDisplays(false, true);
+            if (displays.Count > 0)
+            {
+                var info = displays[0];
+                var caps = info.Caps;
+                var want = new DisplaySettings();
+                var back = new DisplaySettings();
+                if (d.Temperature != null && caps.Temperature)
+                {
+                    want.Temperature = caps.TemperatureRange.IsValid ? caps.TemperatureRange.Clamp(d.Temperature.Value) : d.Temperature;
+                    back.Temperature = info.Current.Temperature;
+                }
+
+                if (d.GpuScaling != null && caps.GpuScaling)
+                {
+                    want.GpuScaling = d.GpuScaling;
+                    back.GpuScaling = info.Current.GpuScaling;
+                }
+
+                if (d.Vsr != null && caps.Vsr)
+                {
+                    want.Vsr = d.Vsr;
+                    back.Vsr = info.Current.Vsr;
+                }
+
+                if (want.Temperature != null || want.GpuScaling != null || want.Vsr != null)
+                {
+                    _restoreDisplay = (info.Index, back);
+                    var r = _hardware.ApplyDisplay(info.Index, want);
+                    LogService.Info($"Perfil '{name}' (display): {r.Summary}");
+                    foreach (var item in r.Items) report.Add(item.Feature, item.Result);
+                }
+            }
+
+            if (d.RefreshRate is > 0)
+            {
+                int before = DisplayModeService.CurrentRefresh();
+                if (before > 0 && before != d.RefreshRate.Value && DisplayModeService.SetRefresh(d.RefreshRate.Value)) _restoreRefresh = before;
+            }
+        }
+        catch (Exception ex)
+        {
+            LogService.Error($"Perfil '{name}' (display): {ex.Message}");
+        }
+        finally
+        {
+            if (_restoreDisplay == null && _restoreRefresh == 0) DisplayPersistenceService.Paused = false;
+        }
+    }
+
+    private void RestoreGameDisplay()
+    {
+        try
+        {
+            if (_restoreDisplay is { } rd)
+            {
+                var r = _hardware.ApplyDisplay(rd.Index, rd.Settings);
+                LogService.Info($"Restaurar display: {r.Summary}");
+            }
+
+            if (_restoreRefresh > 0) DisplayModeService.SetRefresh(_restoreRefresh);
+        }
+        catch (Exception ex)
+        {
+            LogService.Error($"Restaurar display: {ex.Message}");
+        }
+        finally
+        {
+            _restoreDisplay = null;
+            _restoreRefresh = 0;
+            DisplayPersistenceService.Paused = false;
+        }
     }
 
     public ApplyReport ApplyNow(AppProfile profile)
