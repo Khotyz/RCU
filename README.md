@@ -2,7 +2,7 @@
 
 A small, open-source control panel for AMD Radeon graphics cards on Windows. Unofficial community project, not affiliated with AMD.
 
-![version](https://img.shields.io/badge/version-0.3.5-blue)
+![version](https://img.shields.io/badge/version-0.3.6-blue)
 
 ## What is RCU?
 
@@ -16,7 +16,7 @@ RCU replaces AMD Software (Adrenalin) for everyday use. Install only the AMD gra
 
 It works with Radeon cards from Polaris (RX 400/500) to RDNA 4, uses very little memory and CPU, and does not need AMD Software to be installed or running.
 
-> **Status:** version 0.3.5, early release. Not every driver and GPU combination behaves the same. If an option does not respond, **Settings → Diagnostics** shows exactly what the driver answered. See [Troubleshooting](#troubleshooting).
+> **Status:** version 0.3.6, early release. Not every driver and GPU combination behaves the same. If an option does not respond, **Settings → Diagnostics** shows exactly what the driver answered. See [Troubleshooting](#troubleshooting).
 
 ## Install
 
@@ -53,7 +53,7 @@ An option your card or driver does not offer stays greyed out.
 
 ### Dashboard
 
-GPU model, architecture, memory, driver version, BIOS, subsystem ID, PCIe link (current and maximum, the current one drops at idle) and live statistics: usage, clocks, temperatures, power, fan speed (and duty when the driver reports it) and VRAM. Four small charts show the last two minutes of usage, hotspot temperature, power and fan speed. They only collect data while the Dashboard is open, so they cost nothing while the app is in the tray. The Dashboard also shows which game profile is active and offers the quick presets.
+GPU model, architecture, memory, driver version, BIOS, subsystem ID, PCIe link (current and maximum, the current one drops at idle) and live statistics: usage, clocks, temperatures, power, fan speed (and duty when the driver reports it) and VRAM. Four small charts show the last two minutes of usage, hotspot temperature, power and fan speed. They only collect data while the Dashboard is open, so they cost nothing while the app is in the tray. The Dashboard also shows which game profile is active and offers the quick presets. A **System check** card lists Hardware-Accelerated GPU Scheduling, Multiplane Overlay and Resizable BAR with a glowing dot when each one is active and a dim dot when it is off, so you can see the settings that most often cause stutter or flicker at a glance.
 
 ### Apps (game profiles)
 
@@ -248,6 +248,8 @@ RCU has no standalone frame rate limit. For a cap, use Radeon Chill with the sam
 ## FSR upgrade
 
 FSR upgrade needs RDNA 2 or newer (RX 6000 and up). On older cards the option is disabled with a note. It works straight in the driver, without AMD Software. The driver reads the setting when a game starts, so RCU sets it as the game opens and restores it afterwards. If the game was already running, restart it. The game must have FSR 3.1 or newer enabled in its own settings, and the driver only upgrades the titles it supports. Vulkan games are not covered.
+
+RCU checks each game offline, the way the driver decides: it looks in the game folder for the signed AMD FSR 3.1 DLL (`amd_fidelityfx_dx12.dll`). The result is shown in the profile overlay when the game starts (for example "FSR 4.1: Not supported (no FSR 3.1)") and under the FSR option on the Apps page, with the reason. Possible answers: supported, native (the game already ships the newer FSR DLL, so nothing is swapped), GPU too old, driver too old (RDNA 2 needs Adrenalin 26.10.1, RDNA 3 26.6.2, RDNA 4 25.9.1), no FSR 3.1 DLL, Vulkan only, older FSR, DLL not signed by AMD, or not checked. The label reads FSR 4.1 when the installed Adrenalin is 26.6.2 or newer, otherwise FSR 4. The check runs only when a profile activates or an app is selected, and results are cached for 10 minutes. The driver also keeps its own list of games that cannot be read offline, so "Supported" means a compatible DLL was found and the final confirmation happens when the game runs. When the game is supported, a **Turn on FSR for this game** button appears next to the option on the Apps page.
 
 ## Memory and CPU use
 

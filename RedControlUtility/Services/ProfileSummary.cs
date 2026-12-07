@@ -19,7 +19,16 @@ public static class ProfileSummary
 
         if (c.AntiLag) Flag("Anti-Lag", g.AntiLag);
         if (c.Afmf) Flag("AFMF", g.Afmf);
-        if (fsrAvailable) Flag("FSR 4", g.Fsr);
+        if (fsrAvailable && g.Fsr != null)
+        {
+            string label = FsrCompatService.Label();
+            if (g.Fsr == true)
+            {
+                var info = FsrCompatService.Evaluate(p);
+                items.Add(new OverlayItem(label, info.Short, info.Ok));
+            }
+            else items.Add(new OverlayItem(label, OnOff(false), false));
+        }
         if (c.Rsr) Val("RSR", g.Rsr, g.RsrSharpness != null ? $"{g.RsrSharpness}%" : L("Common.On"));
         if (c.ImageSharpening) Val("Image Sharpening", g.ImageSharpening, g.ImageSharpeningLevel != null ? $"{g.ImageSharpeningLevel}%" : L("Common.On"));
         if (c.Boost) Flag("Radeon Boost", g.Boost);

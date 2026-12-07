@@ -123,7 +123,10 @@
 
                             <TextBlock Grid.Row="3" Style="{StaticResource RowLabel}" rcu:Loc.Key="Feature.Fsr" rcu:Loc.Tip="Tip.Fsr" />
                             <ComboBox x:Name="FsrCombo" Grid.Row="3" Grid.Column="1" HorizontalAlignment="Stretch" rcu:Loc.Tip="Tip.Fsr" SelectionChanged="Field_SelectionChanged" />
-                            <TextBlock x:Name="FsrNote" Grid.Row="3" Grid.Column="2" Opacity="0.7" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" Visibility="Collapsed" />
+                            <StackPanel Grid.Row="3" Grid.Column="2" Spacing="4" VerticalAlignment="Center">
+                                <TextBlock x:Name="FsrNote" Opacity="0.7" FontSize="12" MaxLines="1" TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
+                                <Button x:Name="FsrEnableButton" Style="{StaticResource AccentButtonStyle}" Click="FsrEnable_Click" rcu:Loc.Key="Fsr.Enable" rcu:Loc.Tip="Fsr.EnableTip" Visibility="Collapsed" HorizontalAlignment="Left" />
+                            </StackPanel>
 
                             <TextBlock Grid.Row="4" Style="{StaticResource RowLabel}" rcu:Loc.Key="Feature.Rsr" rcu:Loc.Tip="Tip.Rsr" />
                             <ComboBox x:Name="RsrCombo" Grid.Row="4" Grid.Column="1" HorizontalAlignment="Stretch" rcu:Loc.Tip="Tip.Rsr" SelectionChanged="Field_SelectionChanged" />

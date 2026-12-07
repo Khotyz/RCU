@@ -1,7 +1,0 @@
-error: gpg.ssh.allowedSignersFile needs to be configured and exist for ssh signature verification
-[33mcommit b111d7e70ac76d39696bb463bd4f135ac6939df3[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmaster[m[33m)[m
-[41mNo signature[m
-Author: Khotyz <wilian4512@gmail.com>
-Date:   Thu Dec 3 17:15:02 2026 -0300
-
-    3.3.0

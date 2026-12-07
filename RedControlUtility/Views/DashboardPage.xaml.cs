@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using RedControlUtility.Models;
 using RedControlUtility.Services;
@@ -96,7 +97,8 @@ public sealed partial class DashboardPage : Page
         Add("Info.Subsystem", string.IsNullOrEmpty(gpu.SubSystemId) ? string.Empty : $"{gpu.SubSystemVendorId}:{gpu.SubSystemId}");
         Add("Info.Pcie", PcieLinkService.Read(gpu.DeviceId));
         Add("Info.Backend", hw.AdlxAvailable ? $"{hw.BackendName}  (ADLX {hw.AdlxVersion})" : hw.BackendName);
-        if (hw.Caps.SamSupported) Add("Info.Sam", hw.Caps.SamEnabled ? L("Common.On") : L("Common.Off"));
+
+        FillSystemCheck();
 
         if (!hw.AdlxAvailable)
         {
@@ -115,6 +117,52 @@ public sealed partial class DashboardPage : Page
         FanChart.Title = L("History.Fan");
         HistoryWindowText.Text = L("History.Window", MetricsHistory.Capacity * App.Settings.Current.SensorIntervalMs / 1000);
         UpdateActive();
+    }
+
+    private void FillSystemCheck()
+    {
+        SystemCheckPanel.Children.Clear();
+        var rows = SystemCheckService.Read();
+        SystemCheckCard.Visibility = rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        var colors = ThemeService.Colors;
+        foreach (var row in rows)
+        {
+            bool on = row.State == SystemCheckState.Active;
+            var dotColor = on ? colors.Accent : colors.Muted;
+            var dot = new Grid { Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center };
+            if (on)
+            {
+                var glowColor = dotColor;
+                glowColor.A = 70;
+                dot.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 16, Height = 16, Fill = new SolidColorBrush(glowColor) });
+            }
+
+            dot.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse
+            {
+                Width = 9,
+                Height = 9,
+                Fill = new SolidColorBrush(dotColor),
+                Opacity = on ? 1 : 0.5,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            });
+
+            var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+            line.Children.Add(dot);
+            line.Children.Add(new TextBlock { Text = row.Name, VerticalAlignment = VerticalAlignment.Center });
+            line.Children.Add(new TextBlock { Text = row.Status, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center });
+            UiHelper.SetTip(line, row.Tip);
+            if (row.Note.Length == 0)
+            {
+                SystemCheckPanel.Children.Add(line);
+                continue;
+            }
+
+            var block = new StackPanel { Spacing = 2 };
+            block.Children.Add(line);
+            block.Children.Add(new TextBlock { Text = row.Note, Opacity = 0.6, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(26, 0, 0, 0) });
+            SystemCheckPanel.Children.Add(block);
+        }
     }
 
     private void UpdateActive()

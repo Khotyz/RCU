@@ -26,6 +26,13 @@
                 </StackPanel>
             </Border>
 
+            <Border x:Name="SystemCheckCard" Style="{StaticResource CardStyle}">
+                <StackPanel Spacing="8">
+                    <TextBlock Style="{StaticResource SectionTitleStyle}" rcu:Loc.Key="Check.Title" />
+                    <StackPanel x:Name="SystemCheckPanel" Spacing="6" />
+                </StackPanel>
+            </Border>
+
             <Border x:Name="PresetCard" Style="{StaticResource CardStyle}">
                 <StackPanel Spacing="4">
                     <TextBlock Style="{StaticResource SectionTitleStyle}" rcu:Loc.Key="Presets.Title" />

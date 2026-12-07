@@ -11,6 +11,7 @@ namespace RedControlUtility.Views;
 public sealed partial class AppsPage : Page
 {
     private bool _loading = true;
+    private bool _fsrSupported;
     private AppProfile? _app;
     private Debouncer? _saveDebounce;
 
@@ -234,6 +235,29 @@ public sealed partial class AppsPage : Page
         PowerEditor.Configure(t.PowerRange.IsValid ? t.PowerRange.Min : -50, t.PowerRange.IsValid ? t.PowerRange.Max : 50, 1, "%", new[] { -10, 0, 10 });
     }
 
+    private async Task ShowFsrCompatAsync(AppProfile a)
+    {
+        string path = a.ExecutablePath;
+        var info = await Task.Run(() => FsrCompatService.Evaluate(path));
+        if (!ReferenceEquals(_app, a) || FsrNote.Visibility != Visibility.Visible) return;
+        FsrNote.Text = $"{FsrCompatService.Label()}: {info.Short}";
+        UiHelper.SetTip(FsrNote, info.Long);
+        _fsrSupported = info.State == FsrUpgradeState.Supported;
+        UpdateFsrButton();
+    }
+
+    private void UpdateFsrButton()
+    {
+        FsrEnableButton.Visibility = _fsrSupported && _app != null && !IsGlobal(_app) && FsrCombo.SelectedIndex != 1
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    private void FsrEnable_Click(object sender, RoutedEventArgs e)
+    {
+        FsrCombo.SelectedIndex = 1;
+    }
+
     private static AdlxRange DisplayTempRange()
     {
         try
@@ -351,10 +375,22 @@ public sealed partial class AppsPage : Page
             bool fsrGpu = App.Hardware.CurrentGpu.Architecture.SupportsFsr4();
             bool fsrDb = !c.Fsr && fsrGpu && Services.Adl.DriverFsrService.IsSupported();
             FsrCombo.IsEnabled = fsrGpu && (c.Fsr || fsrDb);
-            FsrNote.Visibility = FsrCombo.IsEnabled ? Visibility.Collapsed : Visibility.Visible;
-            FsrNote.Text = !fsrGpu ? L("Apps.FsrOldGpu", App.Hardware.CurrentGpu.ArchitectureText)
-                : fsrDb ? L("Apps.FsrViaDriver")
-                : L("Apps.FsrDriverOnly");
+            _fsrSupported = false;
+            FsrEnableButton.Visibility = Visibility.Collapsed;
+            bool fsrCheck = FsrCombo.IsEnabled && !isGlobal && !string.IsNullOrWhiteSpace(a.ExecutablePath);
+            FsrNote.Visibility = FsrCombo.IsEnabled && !fsrCheck ? Visibility.Collapsed : Visibility.Visible;
+            ToolTipService.SetToolTip(FsrNote, null);
+            if (!FsrCombo.IsEnabled)
+            {
+                FsrNote.Text = !fsrGpu ? L("Fsr.Short.NoGpu") : L("Fsr.Short.Driver");
+                UiHelper.SetTip(FsrNote, !fsrGpu ? L("Apps.FsrOldGpu", App.Hardware.CurrentGpu.ArchitectureText) : L("Apps.FsrDriverOnly"));
+            }
+
+            if (fsrCheck)
+            {
+                FsrNote.Text = L("Fsr.Checking");
+                _ = ShowFsrCompatAsync(a);
+            }
 
             AdvancedExpander.Visibility = App.Settings.Current.AdvancedMode ? Visibility.Visible : Visibility.Collapsed;
             AaModeCombo.IsEnabled = AaMethodCombo.IsEnabled = AaLevelCombo.IsEnabled = c.AntiAliasing;
@@ -387,6 +423,7 @@ public sealed partial class AppsPage : Page
     {
         if (_loading) return;
         UpdateEditorVisibility();
+        if (ReferenceEquals(sender, FsrCombo)) UpdateFsrButton();
         Changed();
     }
 
