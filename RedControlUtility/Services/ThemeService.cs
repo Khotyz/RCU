@@ -110,16 +110,26 @@ public static class ThemeService
         }
     }
 
-    public static IAsyncOperation<ContentDialogResult> ShowAsync(ContentDialog dlg)
+    private static readonly SemaphoreSlim DialogGate = new(1, 1);
+
+    public static async Task<ContentDialogResult> ShowAsync(ContentDialog dlg)
     {
-        dlg.RequestedTheme = Element;
-        dlg.Background = SurfaceBrush();
-        dlg.Foreground = TextBrush();
-        dlg.BorderBrush = BorderBrush();
-        dlg.BorderThickness = new Thickness(1);
-        UiHelper.HookEnter(dlg);
-        dlg.Opened += (s, _) => PaintDialog(s);
-        return dlg.ShowAsync();
+        await DialogGate.WaitAsync();
+        try
+        {
+            dlg.RequestedTheme = Element;
+            dlg.Background = SurfaceBrush();
+            dlg.Foreground = TextBrush();
+            dlg.BorderBrush = BorderBrush();
+            dlg.BorderThickness = new Thickness(1);
+            UiHelper.HookEnter(dlg);
+            dlg.Opened += (s, _) => PaintDialog(s);
+            return await dlg.ShowAsync();
+        }
+        finally
+        {
+            DialogGate.Release();
+        }
     }
 
     private static void PaintDialog(DependencyObject root)

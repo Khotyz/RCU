@@ -30,6 +30,7 @@
                 <StackPanel Spacing="8">
                     <TextBlock Style="{StaticResource SectionTitleStyle}" rcu:Loc.Key="Check.Title" />
                     <StackPanel x:Name="SystemCheckPanel" Spacing="6" />
+                    <StackPanel x:Name="SystemCheckVrrPanel" Spacing="6" />
                 </StackPanel>
             </Border>
 

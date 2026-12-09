@@ -41,6 +41,7 @@ public sealed class AppSettings
     public bool AutoResetOnInstability { get; set; } = true;
     public bool PerAppProfilesEnabled { get; set; } = true;
     public bool NotifyOnProfile { get; set; } = true;
+    public bool AutoAdaptiveSync { get; set; } = true;
 
     private double _overlaySeconds = 3;
 

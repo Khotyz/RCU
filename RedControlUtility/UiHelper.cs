@@ -305,7 +305,7 @@ public static class UiHelper
             }
         });
 
-        var shown = ThemeService.ShowAsync(dlg).AsTask();
+        var shown = ThemeService.ShowAsync(dlg);
         var (ok, message) = await UpdateService.InstallAsync(info, progress);
         bar.IsIndeterminate = false;
         if (!ok)

@@ -496,6 +496,7 @@ public sealed class HardwareService : IDisposable
             int j = fs.Count == list.Count ? i : (list.Count == 1 ? 0 : -1);
             if (j < 0) continue;
             var c = list[i].Caps;
+            if (log) LogService.InfoChanged($"vrr-src-{i}", $"FreeSync '{list[i].Name}': ADLX supported={c.FreeSync} enabled={list[i].Current.FreeSync}, ADL supported={fs[j].Supported} enabled={fs[j].Enabled}");
             if (fs[j].MaxHz > 0)
             {
                 c.FreeSyncMinHz = fs[j].MinHz;
@@ -523,6 +524,7 @@ public sealed class HardwareService : IDisposable
             {
                 var r = Adl.DriverFsrService.SetFreeSync(index, fsWanted!.Value, CurrentGpu.Index);
                 LogService.Info($"ADL FreeSync set: {r.Message}");
+                if (r.Ok) NudgeDisplayModes();
                 report.Add(UiHelper.L("Report.AdaptiveSync"), r.Ok ? AdlxResult.Ok : AdlxResult.Fail);
             }
 

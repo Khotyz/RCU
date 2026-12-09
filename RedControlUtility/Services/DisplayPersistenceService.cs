@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Microsoft.Win32;
 using RedControlUtility.Models;
 
 namespace RedControlUtility.Services;
@@ -31,6 +32,11 @@ public sealed class DisplayPersistenceService : IDisposable
     private Timer? _resumeTimer;
     private PowerCallback? _callback;
     private IntPtr _powerHandle;
+    private Timer? _signalTimer;
+    private Timer? _lateTimer;
+    private readonly Dictionary<string, bool> _vrrSeen = new();
+
+    public event Action? Changed;
 
     private static string Key(DisplayInfo d) => d.UniqueId != 0 ? d.UniqueId.ToString() : d.Name;
 
@@ -38,6 +44,7 @@ public sealed class DisplayPersistenceService : IDisposable
     {
         Stop();
         _timer = new Timer(_ => Reapply(true), null, 6000, DriftIntervalMs);
+        SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         try
         {
             _callback = OnPower;
@@ -56,11 +63,32 @@ public sealed class DisplayPersistenceService : IDisposable
         _timer = null;
         _resumeTimer?.Dispose();
         _resumeTimer = null;
+        _signalTimer?.Dispose();
+        _signalTimer = null;
+        _lateTimer?.Dispose();
+        _lateTimer = null;
+        SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         if (_powerHandle != IntPtr.Zero)
         {
             try { PowerUnregisterSuspendResumeNotification(_powerHandle); } catch { }
             _powerHandle = IntPtr.Zero;
         }
+    }
+
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e) => CheckSoon();
+
+    public void CheckSoon()
+    {
+        _signalTimer?.Dispose();
+        _lateTimer?.Dispose();
+        _signalTimer = new Timer(_ => Pulse(), null, 1500, Timeout.Infinite);
+        _lateTimer = new Timer(_ => Pulse(), null, 5000, Timeout.Infinite);
+    }
+
+    private void Pulse()
+    {
+        Reapply(false);
+        Changed?.Invoke();
     }
 
     private uint OnPower(IntPtr context, uint type, IntPtr setting)
@@ -109,6 +137,7 @@ public sealed class DisplayPersistenceService : IDisposable
             saved.Brightness = diff.Brightness ?? saved.Brightness;
             saved.Contrast = diff.Contrast ?? saved.Contrast;
             saved.Temperature = diff.Temperature ?? saved.Temperature;
+            if (diff.Vsr == true && diff.GpuScaling != false) saved.GpuScaling = true;
         }
 
         App.SaveCurrentProfile();
@@ -120,19 +149,36 @@ public sealed class DisplayPersistenceService : IDisposable
         if (!Monitor.TryEnter(_lock)) return;
         try
         {
-            if (App.CurrentProfile.Displays.Count > 0)
+            bool changed = false;
+            bool scan = App.Settings.Current.AutoAdaptiveSync || App.CurrentProfile.Displays.Count > 0;
+            foreach (var d in scan ? App.Hardware.ReadDisplays(true, true) : new List<DisplayInfo>())
             {
-                foreach (var d in App.Hardware.ReadDisplays(false, true))
+                string key = Key(d);
+                App.CurrentProfile.Displays.TryGetValue(key, out var saved);
+                bool supported = d.Caps.FreeSync;
+                bool becameSupported = _vrrSeen.TryGetValue(key, out bool before) && !before && supported;
+                _vrrSeen[key] = supported;
+
+                if (becameSupported && d.Current.FreeSync == false && App.Settings.Current.AutoAdaptiveSync && saved?.FreeSync != false)
                 {
-                    if (!App.CurrentProfile.Displays.TryGetValue(Key(d), out var saved)) continue;
-                    var diff = Drift(d, saved);
-                    if (diff == null) continue;
-                    var r = App.Hardware.ApplyDisplay(d.Index, diff);
-                    LogService.Info($"Display '{d.Name}' drifted from the saved settings, reapplied: {r.Summary}");
+                    var on = new DisplaySettings { FreeSync = true };
+                    var r = App.Hardware.ApplyDisplay(d.Index, on);
+                    LogService.Info($"FreeSync turned on for '{d.Name}' after the monitor started reporting FreeSync: {r.Summary}");
+                    if (r.AnyOk) Remember(d, on);
+                    changed = true;
+                    continue;
                 }
+
+                if (saved == null) continue;
+                var diff = Drift(d, saved);
+                if (diff == null) continue;
+                var fix = App.Hardware.ApplyDisplay(d.Index, diff);
+                LogService.Info($"Display '{d.Name}' drifted from the saved settings, reapplied: {fix.Summary}");
+                changed = true;
             }
 
             if (includeColor) ApplyColor(App.CurrentProfile);
+            if (changed) Changed?.Invoke();
         }
         catch (Exception ex)
         {

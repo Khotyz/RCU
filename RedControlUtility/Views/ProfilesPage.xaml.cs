@@ -241,17 +241,83 @@ public sealed partial class ProfilesPage : Page
         Show(StatusBar, InfoBarSeverity.Success, L("Profiles.Captured"));
     }
 
-    private void Export_Click(object sender, RoutedEventArgs e)
+    private async Task<ProfileParts> AskExportPartsAsync()
+    {
+        var boxes = new Dictionary<ProfileParts, CheckBox>
+        {
+            [ProfileParts.Tuning] = new() { Content = L("Nav.Tuning"), IsChecked = true },
+            [ProfileParts.Graphics] = new() { Content = L("Nav.Graphics"), IsChecked = true },
+            [ProfileParts.Display] = new() { Content = L("Nav.Display"), IsChecked = true },
+            [ProfileParts.Apps] = new() { Content = L("Nav.Apps"), IsChecked = true }
+        };
+
+        void Set(ProfileParts parts)
+        {
+            foreach (var (part, box) in boxes) box.IsChecked = parts.HasFlag(part);
+        }
+
+        Button Preset(string label, ProfileParts parts)
+        {
+            var b = new Button { Content = label };
+            b.Click += (_, _) => Set(parts);
+            return b;
+        }
+
+        var presets = new RedControlUtility.Controls.WrapPanel { HorizontalSpacing = 6, VerticalSpacing = 6 };
+        presets.Children.Add(Preset(L("Export.PresetAll"), ProfileParts.All));
+        presets.Children.Add(Preset(L("Export.Only", L("Nav.Tuning")), ProfileParts.Tuning));
+        presets.Children.Add(Preset(L("Export.Only", L("Nav.Apps")), ProfileParts.Apps));
+        presets.Children.Add(Preset(L("Export.Except", L("Nav.Apps")), ProfileParts.All & ~ProfileParts.Apps));
+
+        var body = new StackPanel { Spacing = 8, MinWidth = 360 };
+        body.Children.Add(new TextBlock { Text = L("Export.Text"), TextWrapping = TextWrapping.Wrap, Opacity = 0.8 });
+        body.Children.Add(presets);
+        foreach (var box in boxes.Values) body.Children.Add(box);
+        body.Children.Add(new TextBlock { Text = L("Export.Note"), TextWrapping = TextWrapping.Wrap, Opacity = 0.6, FontSize = 12 });
+
+        var dlg = new ContentDialog
+        {
+            RequestedTheme = ThemeService.Element,
+            XamlRoot = XamlRoot,
+            Title = L("Profiles.Export"),
+            Content = body,
+            PrimaryButtonText = L("Profiles.Export"),
+            CloseButtonText = L("Common.Cancel"),
+            DefaultButton = ContentDialogButton.Primary,
+            IsPrimaryButtonEnabled = true
+        };
+
+        void Validate() => dlg.IsPrimaryButtonEnabled = boxes.Values.Any(b => b.IsChecked == true);
+        foreach (var box in boxes.Values)
+        {
+            box.Checked += (_, _) => Validate();
+            box.Unchecked += (_, _) => Validate();
+        }
+
+        if (await ThemeService.ShowAsync(dlg) != ContentDialogResult.Primary) return ProfileParts.None;
+        var chosen = ProfileParts.None;
+        foreach (var (part, box) in boxes)
+        {
+            if (box.IsChecked == true) chosen |= part;
+        }
+
+        return chosen;
+    }
+
+    private async void Export_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: string id }) return;
         try
         {
             var entry = App.Library.Find(id);
             if (entry == null) return;
-            string? path = NativeFileDialog.ShowSaveDialog(Hwnd, $"{L("Profiles.FileFilter")}\0*.json\0", "json", $"{entry.Profile.ProfileName}.json", L("Profiles.Export"));
+            var parts = await AskExportPartsAsync();
+            if (parts == ProfileParts.None) return;
+            string suffix = parts == ProfileParts.All ? string.Empty : "-" + string.Join("-", Enum.GetValues<ProfileParts>().Where(p => p != ProfileParts.None && p != ProfileParts.All && parts.HasFlag(p)).Select(p => p.ToString().ToLowerInvariant()));
+            string? path = NativeFileDialog.ShowSaveDialog(Hwnd, $"{L("Profiles.FileFilter")}\0*.json\0", "json", $"{entry.Profile.ProfileName}{suffix}.json", L("Profiles.Export"));
             if (string.IsNullOrWhiteSpace(path)) return;
             CommitName();
-            App.Library.Export(id, path);
+            App.Library.Export(id, path, parts);
             Show(StatusBar, InfoBarSeverity.Success, L("Profiles.Exported"), path);
         }
         catch (Exception ex)

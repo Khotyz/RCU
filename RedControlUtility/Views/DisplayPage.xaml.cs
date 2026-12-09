@@ -1,3 +1,4 @@
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -33,6 +34,12 @@ public sealed partial class DisplayPage : Page
         _gammaDebounce = new Debouncer(DispatcherQueue, 120, ApplyGamma);
         App.Localization.LanguageChanged += LoadAll;
         LoadAll();
+        _vrrTimer ??= DispatcherQueue.CreateTimer();
+        _vrrTimer.Interval = TimeSpan.FromSeconds(3);
+        _vrrTimer.Tick -= VrrTick;
+        _vrrTimer.Tick += VrrTick;
+        _vrrTimer.Start();
+        App.DisplayPersistence.Changed += OnDisplayStateChanged;
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
@@ -41,6 +48,44 @@ public sealed partial class DisplayPage : Page
         _driverDebounce?.Cancel();
         _gammaDebounce?.Cancel();
         App.Localization.LanguageChanged -= LoadAll;
+        _vrrTimer?.Stop();
+        App.DisplayPersistence.Changed -= OnDisplayStateChanged;
+    }
+
+    private DispatcherQueueTimer? _vrrTimer;
+    private bool _vrrChecking;
+
+    private static string VrrSignature(DisplayInfo d) => $"{d.Caps.FreeSync}:{d.Current.FreeSync}:{d.Caps.FreeSyncMaxHz:0}";
+
+    private async void VrrTick(DispatcherQueueTimer sender, object args)
+    {
+        if (_loading || _busy || _vrrChecking || _display == null || !string.IsNullOrEmpty(PendingText.Text)) return;
+        _vrrChecking = true;
+        try
+        {
+            int index = _display.Index;
+            string before = VrrSignature(_display);
+            var list = await Task.Run(() => App.Hardware.ReadDisplays(true, true));
+            if (_loading || _busy || !string.IsNullOrEmpty(PendingText.Text) || _display == null || _display.Index != index) return;
+            var now = list.FirstOrDefault(d => d.Index == index);
+            if (now != null && VrrSignature(now) != before) RefreshDisplayState();
+        }
+        finally
+        {
+            _vrrChecking = false;
+        }
+    }
+
+    private void OnDisplayStateChanged() => DispatcherQueue.TryEnqueue(() =>
+    {
+        if (!_loading && !_busy && string.IsNullOrEmpty(PendingText.Text)) RefreshDisplayState();
+    });
+
+    private void AutoVrr_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        App.Settings.Current.AutoAdaptiveSync = AutoVrrToggle.IsOn;
+        App.Settings.Save();
     }
 
     private void LoadAll()
@@ -80,6 +125,7 @@ public sealed partial class DisplayPage : Page
                 Show(StatusBar, InfoBarSeverity.Informational, L("Display.NoneFound"));
             }
 
+            AutoVrrToggle.IsOn = App.Settings.Current.AutoAdaptiveSync;
             var p = App.CurrentProfile;
             SelectProfile(p.ColorProfile);
             SetGammaSliders(p);
@@ -104,8 +150,9 @@ public sealed partial class DisplayPage : Page
         var c = d?.Caps ?? new DisplayCapabilities();
         var s = d?.Current ?? new DisplaySettings();
 
-        FreeSyncToggle.Visibility = c.FreeSync ? Visibility.Visible : Visibility.Collapsed;
-        FreeSyncToggle.IsOn = s.FreeSync == true;
+        FreeSyncToggle.Visibility = d == null ? Visibility.Collapsed : Visibility.Visible;
+        FreeSyncToggle.IsEnabled = c.FreeSync;
+        FreeSyncToggle.IsOn = c.FreeSync && s.FreeSync == true;
         FreeSyncColorToggle.Visibility = c.FreeSyncColorAccuracy ? Visibility.Visible : Visibility.Collapsed;
         FreeSyncColorToggle.IsOn = s.FreeSyncColorAccuracy == true;
         bool hasRange = c.FreeSync && c.FreeSyncMaxHz > 0;

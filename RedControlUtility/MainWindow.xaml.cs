@@ -32,6 +32,10 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Activated += (_, a) =>
+        {
+            if (a.WindowActivationState != WindowActivationState.Deactivated) App.DisplayPersistence.CheckSoon();
+        };
         NavView.IsPaneOpen = App.Settings.Current.NavPaneOpen;
         UiHelper.HookEnter(RootGrid);
         ContentFrame.NavigationFailed += (_, e) =>

@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -47,11 +48,13 @@ public sealed partial class DashboardPage : Page
         App.Localization.LanguageChanged += RefreshAll;
         RefreshAll();
         UpdateTiles(App.Sensors.Latest);
+        StartVrrWatch();
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
         base.OnNavigatedFrom(e);
+        StopVrrWatch();
         App.Sensors.Updated -= OnSensors;
         App.Sensors.Stop();
         App.Engine.ActiveChanged -= OnActiveChanged;
@@ -119,11 +122,51 @@ public sealed partial class DashboardPage : Page
         UpdateActive();
     }
 
+    private int _checkVersion;
+    private string _vrrSignature = string.Empty;
+    private DispatcherQueueTimer? _vrrTimer;
+
     private void FillSystemCheck()
     {
         SystemCheckPanel.Children.Clear();
-        var rows = SystemCheckService.Read();
-        SystemCheckCard.Visibility = rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        AppendSystemRows(SystemCheckPanel, SystemCheckService.Read());
+        _vrrSignature = string.Empty;
+        _ = FillAdaptiveSyncAsync(++_checkVersion);
+    }
+
+    private async Task FillAdaptiveSyncAsync(int version)
+    {
+        var rows = await Task.Run(SystemCheckService.ReadAdaptiveSync);
+        if (version != _checkVersion) return;
+        string signature = string.Join("|", rows.Select(r => $"{r.Name}:{r.Status}:{r.State}"));
+        if (signature == _vrrSignature) return;
+        _vrrSignature = signature;
+        SystemCheckVrrPanel.Children.Clear();
+        AppendSystemRows(SystemCheckVrrPanel, rows);
+    }
+
+    private void StartVrrWatch()
+    {
+        _vrrTimer ??= DispatcherQueue.CreateTimer();
+        _vrrTimer.Interval = TimeSpan.FromSeconds(3);
+        _vrrTimer.Tick -= VrrTick;
+        _vrrTimer.Tick += VrrTick;
+        _vrrTimer.Start();
+        App.DisplayPersistence.Changed += OnDisplayStateChanged;
+    }
+
+    private void StopVrrWatch()
+    {
+        _vrrTimer?.Stop();
+        App.DisplayPersistence.Changed -= OnDisplayStateChanged;
+    }
+
+    private void VrrTick(DispatcherQueueTimer sender, object args) => _ = FillAdaptiveSyncAsync(++_checkVersion);
+
+    private void OnDisplayStateChanged() => DispatcherQueue.TryEnqueue(() => _ = FillAdaptiveSyncAsync(++_checkVersion));
+
+    private void AppendSystemRows(StackPanel panel, List<SystemCheckRow> rows)
+    {
         var colors = ThemeService.Colors;
         foreach (var row in rows)
         {
@@ -154,15 +197,17 @@ public sealed partial class DashboardPage : Page
             UiHelper.SetTip(line, row.Tip);
             if (row.Note.Length == 0)
             {
-                SystemCheckPanel.Children.Add(line);
+                panel.Children.Add(line);
                 continue;
             }
 
             var block = new StackPanel { Spacing = 2 };
             block.Children.Add(line);
             block.Children.Add(new TextBlock { Text = row.Note, Opacity = 0.6, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(26, 0, 0, 0) });
-            SystemCheckPanel.Children.Add(block);
+            panel.Children.Add(block);
         }
+
+        SystemCheckCard.Visibility = SystemCheckPanel.Children.Count + SystemCheckVrrPanel.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void UpdateActive()

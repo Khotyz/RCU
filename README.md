@@ -2,7 +2,7 @@
 
 A small, open-source control panel for AMD Radeon graphics cards on Windows. Unofficial community project, not affiliated with AMD.
 
-![version](https://img.shields.io/badge/version-0.3.6-blue)
+![version](https://img.shields.io/badge/version-0.3.7-blue)
 
 ## What is RCU?
 
@@ -16,7 +16,7 @@ RCU replaces AMD Software (Adrenalin) for everyday use. Install only the AMD gra
 
 It works with Radeon cards from Polaris (RX 400/500) to RDNA 4, uses very little memory and CPU, and does not need AMD Software to be installed or running.
 
-> **Status:** version 0.3.6, early release. Not every driver and GPU combination behaves the same. If an option does not respond, **Settings → Diagnostics** shows exactly what the driver answered. See [Troubleshooting](#troubleshooting).
+> **Status:** version 0.3.7, early release. Not every driver and GPU combination behaves the same. If an option does not respond, **Settings → Diagnostics** shows exactly what the driver answered. See [Troubleshooting](#troubleshooting).
 
 ## Install
 
@@ -53,7 +53,7 @@ An option your card or driver does not offer stays greyed out.
 
 ### Dashboard
 
-GPU model, architecture, memory, driver version, BIOS, subsystem ID, PCIe link (current and maximum, the current one drops at idle) and live statistics: usage, clocks, temperatures, power, fan speed (and duty when the driver reports it) and VRAM. Four small charts show the last two minutes of usage, hotspot temperature, power and fan speed. They only collect data while the Dashboard is open, so they cost nothing while the app is in the tray. The Dashboard also shows which game profile is active and offers the quick presets. A **System check** card lists Hardware-Accelerated GPU Scheduling, Multiplane Overlay and Resizable BAR with a glowing dot when each one is active and a dim dot when it is off, so you can see the settings that most often cause stutter or flicker at a glance.
+GPU model, architecture, memory, driver version, BIOS, subsystem ID, PCIe link (current and maximum, the current one drops at idle) and live statistics: usage, clocks, temperatures, power, fan speed (and duty when the driver reports it) and VRAM. Four small charts show the last two minutes of usage, hotspot temperature, power and fan speed. They only collect data while the Dashboard is open, so they cost nothing while the app is in the tray. The Dashboard also shows which game profile is active and offers the quick presets. A **System check** card lists Hardware-Accelerated GPU Scheduling, Multiplane Overlay and Resizable BAR with a glowing dot when each one is active and a dim dot when it is off, so you can see the settings that most often cause stutter or flicker at a glance. It also shows Adaptive Sync (VRR / FreeSync) for each monitor, lit when FreeSync is on and dim when it is off, with the variable refresh range. It follows the monitor by itself: when you turn FreeSync on or off in the monitor's own menu, Windows sees the monitor reconnect and the light changes within a few seconds. On RDNA 2 it adds a short warning under HAGS.
 
 ### Apps (game profiles)
 
@@ -85,7 +85,7 @@ Manual GPU tuning, depending on what your driver supports: min and max clock, vo
 
 ### Display
 
-Per-monitor options: FreeSync, Virtual Super Resolution, GPU scaling, integer scaling, scaling mode and custom color, plus saved color profiles. VSR and integer scaling need GPU scaling on, so when you turn VSR on the app enables GPU scaling first. Options your monitor or driver does not support are greyed out.
+Per-monitor options: FreeSync, Virtual Super Resolution, GPU scaling, integer scaling, scaling mode and custom color, plus saved color profiles. VSR and integer scaling need GPU scaling on, so when you turn VSR on the app enables GPU scaling first. Options your monitor or driver does not support are greyed out. **Turn on FreeSync automatically** (on by default): when you turn on FreeSync in the monitor's own menu, RCU notices within a few seconds and turns it on in the driver too, so you do not have to open AMD Software. It never overrides a choice you made to keep FreeSync off in RCU, and it only acts when the monitor starts reporting FreeSync. The Dashboard and Display pages update by themselves while they are open. The check is a light read of the driver every 3 seconds, only while one of those pages is visible, plus a check when the display settings change or the window gets focus.
 
 ### Profiles
 
@@ -94,7 +94,7 @@ Keep as many profiles as you need, for example one per undervolt or overclock ex
 - **New profile** creates an empty profile for your GPU.
 - **Activate** saves the current profile back into the library, makes the chosen one active and applies it right away. A profile with no tuning puts the GPU back to factory values. If the profile was made for another GPU generation, RCU asks before applying it.
 - **Duplicate** copies a profile under a new name, which is the quickest way to branch a working undervolt before changing it.
-- **Rename**, **Export** and **Delete** work on any profile.
+- **Rename**, **Export** and **Delete** work on any profile. **Export** asks what to include: Tuning, Graphics, Display and Apps. Quick buttons pick everything, only Tuning, only Apps, or everything except Apps, and you can tick any mix. Sections you leave out stay empty in the file, and importing always creates a new profile, so nothing you already have is overwritten.
 - **Import profile** adds the file to the library as a new profile (the name is made unique if needed) and leaves the active one alone. Commands to run on start or exit are removed from imported apps.
 
 Profiles are stored as JSON files in the `profiles` folder inside the RCU data folder and are included in **Export all** and **Import all**. Capturing the current driver state and resetting software color still work on the active profile.

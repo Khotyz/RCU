@@ -140,12 +140,37 @@ public sealed class ProfileLibraryService
         return Add(loaded);
     }
 
-    public string Export(string id, string path)
+    public string Export(string id, string path, ProfileParts parts = ProfileParts.All)
     {
         var p = id == ActiveId ? App.CurrentProfile : App.Profiles.LoadProfile(PathFor(id));
-        if (p == null) return string.Empty;
+        if (p == null || parts == ProfileParts.None) return string.Empty;
+        if (parts != ProfileParts.All) p = Strip(Clone(p), parts);
         File.WriteAllText(path, JsonSerializer.Serialize(p, Json.Options));
         return path;
+    }
+
+    public static UtilityProfile Strip(UtilityProfile p, ProfileParts keep)
+    {
+        var blank = new UtilityProfile();
+        if (!keep.HasFlag(ProfileParts.Tuning)) p.Tuning = blank.Tuning;
+        if (!keep.HasFlag(ProfileParts.Graphics)) p.Graphics = blank.Graphics;
+        if (!keep.HasFlag(ProfileParts.Display))
+        {
+            p.Displays = blank.Displays;
+            p.ColorProfile = blank.ColorProfile;
+            p.CustomGamma = blank.CustomGamma;
+            p.CustomRed = blank.CustomRed;
+            p.CustomGreen = blank.CustomGreen;
+            p.CustomBlue = blank.CustomBlue;
+        }
+
+        if (!keep.HasFlag(ProfileParts.Apps))
+        {
+            p.Apps = blank.Apps;
+            p.GlobalGame = blank.GlobalGame;
+        }
+
+        return p;
     }
 
     public UtilityProfile? Activate(string id)

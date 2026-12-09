@@ -8,6 +8,8 @@ public static class TaskbarIdentity
 {
     public const string AppId = "Khotyz.RedControlUtility";
 
+    private const ushort VtLpwstr = 31;
+
     private static readonly Guid AppModelFormat = new("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3");
 
     [StructLayout(LayoutKind.Sequential, Pack = 4)]
@@ -39,9 +41,6 @@ public static class TaskbarIdentity
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     private static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
-
-    [DllImport("propsys.dll", CharSet = CharSet.Unicode)]
-    private static extern int InitPropVariantFromString(string value, out PropVariant variant);
 
     [DllImport("ole32.dll")]
     private static extern int PropVariantClear(ref PropVariant variant);
@@ -91,7 +90,7 @@ public static class TaskbarIdentity
     private static void Set(IPropertyStore store, uint id, string value)
     {
         PropertyKey key = new() { FormatId = AppModelFormat, PropertyId = id };
-        if (InitPropVariantFromString(value, out PropVariant pv) != 0) return;
+        PropVariant pv = new() { Type = VtLpwstr, Pointer = Marshal.StringToCoTaskMemUni(value) };
         try
         {
             store.SetValue(ref key, ref pv);
