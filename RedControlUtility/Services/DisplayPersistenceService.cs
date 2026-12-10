@@ -38,7 +38,7 @@ public sealed class DisplayPersistenceService : IDisposable
 
     public event Action? Changed;
 
-    private static string Key(DisplayInfo d) => d.UniqueId != 0 ? d.UniqueId.ToString() : d.Name;
+    public static string Key(DisplayInfo d) => d.UniqueId != 0 ? d.UniqueId.ToString() : d.Name;
 
     public void Start()
     {
@@ -87,8 +87,15 @@ public sealed class DisplayPersistenceService : IDisposable
 
     private void Pulse()
     {
-        Reapply(false);
-        Changed?.Invoke();
+        try
+        {
+            Reapply(false);
+            Changed?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            LogService.Error($"Display pulse: {ex.Message}");
+        }
     }
 
     private uint OnPower(IntPtr context, uint type, IntPtr setting)

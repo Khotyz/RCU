@@ -33,22 +33,29 @@ public sealed class SensorService : IDisposable
                 int lastGfx = 0, lastMem = 0, gfxZeros = 0, memZeros = 0;
                 do
                 {
-                    var snap = _hardware.ReadMetrics();
-                    if (snap.Valid)
+                    try
                     {
-                        snap.GpuClockMhz = HoldZero(snap.GpuClockMhz, ref lastGfx, ref gfxZeros, "GPU");
-                        snap.VramClockMhz = HoldZero(snap.VramClockMhz, ref lastMem, ref memZeros, "VRAM");
-                    }
+                        var snap = _hardware.ReadMetrics();
+                        if (snap.Valid)
+                        {
+                            snap.GpuClockMhz = HoldZero(snap.GpuClockMhz, ref lastGfx, ref gfxZeros, "GPU");
+                            snap.VramClockMhz = HoldZero(snap.VramClockMhz, ref lastMem, ref memZeros, "VRAM");
+                        }
 
-                    Latest = snap;
-                    MetricsHistory.Add(snap);
-                    if (first && snap.Valid)
+                        Latest = snap;
+                        MetricsHistory.Add(snap);
+                        if (first && snap.Valid)
+                        {
+                            first = false;
+                            LogService.Info($"Sensors: usage={snap.GpuUsage?.ToString("0.#") ?? "n/a"} fanRpm={snap.FanRpm?.ToString() ?? "n/a"} fanDuty={snap.FanDutyPercent?.ToString() ?? "n/a"} power={snap.BoardPowerW ?? snap.PowerW} clock={snap.GpuClockMhz}");
+                        }
+
+                        Updated?.Invoke(snap);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
                     {
-                        first = false;
-                        LogService.Info($"Sensors: usage={snap.GpuUsage?.ToString("0.#") ?? "n/a"} fanRpm={snap.FanRpm?.ToString() ?? "n/a"} fanDuty={snap.FanDutyPercent?.ToString() ?? "n/a"} power={snap.BoardPowerW ?? snap.PowerW} clock={snap.GpuClockMhz}");
+                        LogService.Error($"SensorService tick: {ex.Message}");
                     }
-
-                    Updated?.Invoke(snap);
                 }
                 while (await timer.WaitForNextTickAsync(token));
             }

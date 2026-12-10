@@ -255,9 +255,9 @@ public sealed class AppProfileEngine : IDisposable
         var gfx = src.Graphics;
 
         _restoreFsr = null;
-        if (gfx.Fsr == true && FsrCompatService.Evaluate(profile).State == FsrUpgradeState.Native)
+        if (gfx.Fsr == true && FsrCompatService.Evaluate(profile).NativeCurrent)
         {
-            LogService.Info($"Perfil '{profile.Name}': FSR nativo no jogo, troca do driver ignorada");
+            LogService.Info($"Perfil '{profile.Name}': FSR nativo já na versão atual, troca do driver ignorada");
             gfx = gfx.Clone();
             gfx.Fsr = null;
         }

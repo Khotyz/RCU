@@ -21,7 +21,6 @@ public partial class App : Application
     public static OverheatMonitor Overheat { get; } = new();
     public static UtilityProfile CurrentProfile { get; set; } = new();
     public static Window? MainWindowInstance { get; private set; }
-    public static DailyMetricsService DailyMetrics { get; } = new();
     public static ProfileLibraryService Library { get; } = new();
     public static bool RecoveredFromCrash { get; private set; }
     public static bool SafeMode { get; private set; }
@@ -124,7 +123,6 @@ public partial class App : Application
                 Overheat.Stop();
                 Engine.Stop();
                 Sensors.Stop();
-                DailyMetrics.Stop();
                 SaveCurrentProfile();
                 Settings.Save();
             }
@@ -163,9 +161,6 @@ public partial class App : Application
                 TrimIfHidden();
             });
         }
-
-        DailyMetrics.Load();
-        DailyMetrics.Start();
 
         if (SafeMode)
         {

@@ -113,7 +113,6 @@ public sealed partial class SettingsPage : Page
             LoadDiagnosticsAsync();
             LoadTdrAsync();
             LoadHistory();
-            LoadPowerTrend();
         }
         catch (Exception ex)
         {
@@ -179,27 +178,6 @@ public sealed partial class SettingsPage : Page
         catch (Exception ex)
         {
             LogService.Error($"History section: {ex.Message}");
-        }
-    }
-
-    private void LoadPowerTrend()
-    {
-        try
-        {
-            if (App.DailyMetrics.PowerTrendPercent() is { } pct)
-            {
-                PowerTrendBar.Severity = InfoBarSeverity.Warning;
-                PowerTrendBar.Title = L("Power.Trend", pct);
-                PowerTrendBar.IsOpen = true;
-            }
-            else
-            {
-                PowerTrendBar.IsOpen = false;
-            }
-        }
-        catch (Exception ex)
-        {
-            LogService.Error($"Power trend: {ex.Message}");
         }
     }
 
