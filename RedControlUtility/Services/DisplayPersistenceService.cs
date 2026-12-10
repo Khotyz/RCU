@@ -38,7 +38,7 @@ public sealed class DisplayPersistenceService : IDisposable
 
     public event Action? Changed;
 
-    private static string Key(DisplayInfo d) => d.UniqueId != 0 ? d.UniqueId.ToString() : d.Name;
+    public static string Key(DisplayInfo d) => d.UniqueId != 0 ? d.UniqueId.ToString() : d.Name;
 
     public void Start()
     {

@@ -242,7 +242,7 @@ public sealed partial class AppsPage : Page
         if (!ReferenceEquals(_app, a) || FsrNote.Visibility != Visibility.Visible) return;
         FsrNote.Text = $"{FsrCompatService.Label()}: {info.Short}";
         UiHelper.SetTip(FsrNote, info.Long);
-        _fsrSupported = info.State == FsrUpgradeState.Supported;
+        _fsrSupported = info.State is FsrUpgradeState.Supported or FsrUpgradeState.OptiScaler;
         UpdateFsrButton();
     }
 
