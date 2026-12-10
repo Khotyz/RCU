@@ -340,15 +340,10 @@ public sealed partial class ProfilesPage : Page
                 return;
             }
 
-            var keys = await Task.Run(() => App.Hardware.ReadDisplays(false, true).Select(DisplayPersistenceService.Key).ToList());
-            var skipped = ProfileCompatService.Adapt(loaded, App.Hardware.CurrentGpu, keys);
             string id = App.Library.Import(loaded, Path.GetFileNameWithoutExtension(path));
             Load();
             string name = App.Library.Find(id)?.Profile.ProfileName ?? string.Empty;
-            if (skipped.Count > 0)
-                Show(StatusBar, InfoBarSeverity.Warning, L("Profiles.ImportedAsNew", name), L("Profiles.ImportSkipped", string.Join(", ", skipped.Select(L))));
-            else
-                Show(StatusBar, InfoBarSeverity.Success, L("Profiles.ImportedAsNew", name), L("Profiles.ImportedHint"));
+            Show(StatusBar, InfoBarSeverity.Success, L("Profiles.ImportedAsNew", name), L("Profiles.ImportedHint"));
         }
         catch (Exception ex)
         {

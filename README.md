@@ -2,7 +2,7 @@
 
 A small, open-source control panel for AMD Radeon graphics cards on Windows. Unofficial community project, not affiliated with AMD.
 
-![version](https://img.shields.io/badge/version-0.3.8-blue)
+![version](https://img.shields.io/badge/version-0.3.7-blue)
 
 ## What is RCU?
 
@@ -16,7 +16,7 @@ RCU replaces AMD Software (Adrenalin) for everyday use. Install only the AMD gra
 
 It works with Radeon cards from Polaris (RX 400/500) to RDNA 4, uses very little memory and CPU, and does not need AMD Software to be installed or running.
 
-> **Status:** version 0.3.8, early release. Not every driver and GPU combination behaves the same. If an option does not respond, **Settings → Diagnostics** shows exactly what the driver answered. See [Troubleshooting](#troubleshooting).
+> **Status:** version 0.3.7, early release. Not every driver and GPU combination behaves the same. If an option does not respond, **Settings → Diagnostics** shows exactly what the driver answered. See [Troubleshooting](#troubleshooting).
 
 ## Install
 
@@ -95,7 +95,7 @@ Keep as many profiles as you need, for example one per undervolt or overclock ex
 - **Activate** saves the current profile back into the library, makes the chosen one active and applies it right away. A profile with no tuning puts the GPU back to factory values. If the profile was made for another GPU generation, RCU asks before applying it.
 - **Duplicate** copies a profile under a new name, which is the quickest way to branch a working undervolt before changing it.
 - **Rename**, **Export** and **Delete** work on any profile. **Export** asks what to include: Tuning, Graphics, Display and Apps. Quick buttons pick everything, only Tuning, only Apps, or everything except Apps, and you can tick any mix. Sections you leave out stay empty in the file, and importing always creates a new profile, so nothing you already have is overwritten.
-- **Import profile** adds the file to the library as a new profile (the name is made unique if needed) and leaves the active one alone. Commands to run on start or exit are removed from imported apps. A profile from another GPU is adapted on import: color, color temperature, Adaptive Sync and the other display settings carry over (monitors are matched by order when their IDs differ), while values tied to the original card (clocks, voltage, VRAM, memory timing, fan RPM, and FSR upgrade on GPUs older than RDNA 2) are skipped and listed in the message.
+- **Import profile** adds the file to the library as a new profile (the name is made unique if needed) and leaves the active one alone. Commands to run on start or exit are removed from imported apps.
 
 Profiles are stored as JSON files in the `profiles` folder inside the RCU data folder and are included in **Export all** and **Import all**. Capturing the current driver state and resetting software color still work on the active profile.
 
@@ -249,7 +249,7 @@ RCU has no standalone frame rate limit. For a cap, use Radeon Chill with the sam
 
 FSR upgrade needs RDNA 2 or newer (RX 6000 and up). On older cards the option is disabled with a note. It works straight in the driver, without AMD Software. The driver reads the setting when a game starts, so RCU sets it as the game opens and restores it afterwards. If the game was already running, restart it. The game must have FSR 3.1 or newer enabled in its own settings, and the driver only upgrades the titles it supports. Vulkan games are not covered.
 
-RCU checks each game offline, the way the driver decides: it looks in the game folder for the signed AMD FSR 3.1 DLL (`amd_fidelityfx_dx12.dll`). The result is shown in the profile overlay when the game starts (for example "FSR 4.1: Not supported (no FSR 3.1)") and under the FSR option on the Apps page, with the reason. Possible answers: supported, native (the game ships its own FSR DLL; RCU only skips the driver swap when that DLL is already 4.1 or newer, otherwise the driver may upgrade it), GPU too old, driver too old (RDNA 2 needs Adrenalin 26.10.1, RDNA 3 26.6.2, RDNA 4 25.9.1), OptiScaler (its own FSR files are ignored and the driver swap is still applied), no FSR 3.1 DLL, Vulkan only, older FSR, DLL not signed by AMD, or not checked. The label reads FSR 4.1 when the installed Adrenalin is new enough for your GPU (26.6.2 on RDNA 3 and RDNA 4, 26.10.1 on RDNA 2), otherwise FSR 4. A driver older than the minimum for your GPU is reported as not supported even if it answers the query. Vulkan games that ship the newer FSR SDK DLLs (loader or upscaler) count as built in, while Vulkan games with the older FSR 3.1 DLL are not upgraded by the driver. The check runs only when a profile activates or an app is selected, and results are cached for 10 minutes. The driver also keeps its own list of games that cannot be read offline, so "Supported" means a compatible DLL was found and the final confirmation happens when the game runs. When the game is supported, a **Turn on FSR for this game** button appears next to the option on the Apps page.
+RCU checks each game offline, the way the driver decides: it looks in the game folder for the signed AMD FSR 3.1 DLL (`amd_fidelityfx_dx12.dll`). The result is shown in the profile overlay when the game starts (for example "FSR 4.1: Not supported (no FSR 3.1)") and under the FSR option on the Apps page, with the reason. Possible answers: supported, native (the game already ships the newer FSR DLL, so nothing is swapped), GPU too old, driver too old (RDNA 2 needs Adrenalin 26.10.1, RDNA 3 26.6.2, RDNA 4 25.9.1), no FSR 3.1 DLL, Vulkan only, older FSR, DLL not signed by AMD, or not checked. The label reads FSR 4.1 when the installed Adrenalin is 26.6.2 or newer, otherwise FSR 4. The check runs only when a profile activates or an app is selected, and results are cached for 10 minutes. The driver also keeps its own list of games that cannot be read offline, so "Supported" means a compatible DLL was found and the final confirmation happens when the game runs. When the game is supported, a **Turn on FSR for this game** button appears next to the option on the Apps page.
 
 ## Memory and CPU use
 

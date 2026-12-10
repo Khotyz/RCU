@@ -166,24 +166,8 @@ public sealed class ProfileLibraryService
 
         if (!keep.HasFlag(ProfileParts.Apps))
         {
-            if (keep.HasFlag(ProfileParts.Display))
-            {
-                p.Apps = p.Apps
-                    .Where(a => !a.Display.IsEmpty)
-                    .Select(a => new AppProfile { Name = a.Name, ExecutablePath = a.ExecutablePath, IconBase64 = a.IconBase64, Enabled = a.Enabled, Display = a.Display })
-                    .ToList();
-                p.GlobalGame = new AppProfile { Name = p.GlobalGame.Name, Display = p.GlobalGame.Display };
-            }
-            else
-            {
-                p.Apps = blank.Apps;
-                p.GlobalGame = blank.GlobalGame;
-            }
-        }
-        else if (!keep.HasFlag(ProfileParts.Display))
-        {
-            foreach (var a in p.Apps) a.Display = new GameDisplaySettings();
-            p.GlobalGame.Display = new GameDisplaySettings();
+            p.Apps = blank.Apps;
+            p.GlobalGame = blank.GlobalGame;
         }
 
         return p;

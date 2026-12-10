@@ -390,6 +390,5 @@ public sealed partial class DisplayPage : Page
             ? App.DisplayColor.ApplyCustomColor(p.CustomGamma, p.CustomRed, p.CustomGreen, p.CustomBlue)
             : App.DisplayColor.ApplyColorProfile(p.ColorProfile);
         if (!ok) Show(StatusBar, InfoBarSeverity.Warning, L("Display.GammaFailed"));
-        App.SaveCurrentProfile();
     }
 }
