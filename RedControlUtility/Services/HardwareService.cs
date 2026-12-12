@@ -273,7 +273,7 @@ public sealed class HardwareService : IDisposable
     {
         if (caps.EnhancedSync) return;
         var (sup, en, msg) = Adl.DriverFsrService.GetEnhancedSync(CurrentGpu.Index);
-        LogService.Info($"Enhanced Sync via ADL: suporte={sup}, ligado={en} | {msg}");
+        LogService.Info($"Enhanced Sync via ADL: supported={sup}, on={en} | {msg}");
         if (!sup) return;
         caps.EnhancedSync = true;
         cur.EnhancedSync = en;
@@ -298,13 +298,13 @@ public sealed class HardwareService : IDisposable
         try
         {
             var a = _session.ReadGraphics(out _);
-            if (!report.AllOk) LogService.Info($"Estado 3D após aplicar: AntiLag={a.AntiLag} AFMF={a.Afmf} FSR={a.Fsr} Chill={a.Chill} " +
+            if (!report.AllOk) LogService.Info($"3D state after apply: AntiLag={a.AntiLag} AFMF={a.Afmf} FSR={a.Fsr} Chill={a.Chill} " +
                             $"FRTC={a.Frtc}/{a.FrtcFps} RIS={a.ImageSharpening}/{a.ImageSharpeningLevel} RSR={a.Rsr} " +
                             $"EnhSync={a.EnhancedSync} Boost={a.Boost} VSync={a.VSyncMode}");
         }
         catch (Exception ex)
         {
-            LogService.Error($"Leitura após aplicar: {ex.Message}");
+            LogService.Error($"Read after apply: {ex.Message}");
         }
 
         return report;
@@ -328,7 +328,7 @@ public sealed class HardwareService : IDisposable
         {
             if (want == null) return;
             var r = Adl.DriverFsrService.SetUmdFlag(key, want.Value, CurrentGpu.Index);
-            LogService.Info($"{name} pelo driver: {(r.Ok ? "ok" : "falhou")} - {r.Message}");
+            LogService.Info($"{name} via driver: {(r.Ok ? "ok" : "failed")} - {r.Message}");
             report.Add(name, r.Ok ? AdlxResult.Ok : AdlxResult.Fail);
         }
 
@@ -351,7 +351,7 @@ public sealed class HardwareService : IDisposable
         if (adlxOk) return;
 
         var r = Adl.DriverFsrService.SetEnhancedSync(want, CurrentGpu.Index);
-        LogService.Info($"Enhanced Sync pelo driver (ADL): {(r.Ok ? "ok" : "falhou")} - {r.Message}");
+        LogService.Info($"Enhanced Sync via driver (ADL): {(r.Ok ? "ok" : "failed")} - {r.Message}");
         for (int i = report.Items.Count - 1; i >= 0; i--)
         {
             if (report.Items[i].Feature == name) report.Items.RemoveAt(i);
@@ -452,12 +452,12 @@ public sealed class HardwareService : IDisposable
         if (!adlxComplete) MergeAdlFreeSync(list, log);
         _displayCache = list;
         if (adlxComplete) return list;
-        if (log) LogService.InfoChanged("mon-adlx", $"Monitores pelo ADLX: {list.Count}" + string.Concat(list.Select(d =>
-            $" | [{d.Index}] {d.Name}: FreeSync={d.Caps.FreeSync} VSR={d.Caps.Vsr} Escala={d.Caps.GpuScaling}")));
+        if (log) LogService.InfoChanged("mon-adlx", $"Monitors via ADLX: {list.Count}" + string.Concat(list.Select(d =>
+            $" | [{d.Index}] {d.Name}: FreeSync={d.Caps.FreeSync} VSR={d.Caps.Vsr} Scaling={d.Caps.GpuScaling}")));
 
         var adl = Adl.DriverFsrService.ListDisplays(CurrentGpu.Index);
-        if (log) LogService.InfoChanged("mon-adl", $"Monitores pelo ADL: {adl.Count}" + string.Concat(adl.Select(d =>
-            $" | {d.Logical} '{d.Name}': escala suporte={d.ScalingSupported} ligada={d.ScalingOn}")));
+        if (log) LogService.InfoChanged("mon-adl", $"Monitors via ADL: {adl.Count}" + string.Concat(adl.Select(d =>
+            $" | {d.Logical} '{d.Name}': scaling supported={d.ScalingSupported} on={d.ScalingOn}")));
 
         if (list.Count == 0)
         {
@@ -581,7 +581,7 @@ public sealed class HardwareService : IDisposable
     private (bool Ok, string Message) RunAdlScaling(bool enable)
     {
         var r = Adl.DriverFsrService.SetGpuScaling(enable, CurrentGpu.Index);
-        LogService.Info($"Escala da GPU via ADL ({(enable ? "ligar" : "desligar")}): {(r.Ok ? "ok" : "falhou")} - {r.Message}");
+        LogService.Info($"GPU scaling via ADL ({(enable ? "enable" : "disable")}): {(r.Ok ? "ok" : "failed")} - {r.Message}");
         return r;
     }
 

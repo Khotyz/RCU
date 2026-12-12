@@ -119,7 +119,7 @@ public sealed partial class AdlxSession : IDisposable
         log.AppendLine($"[ADLX] Lista de GPUs: Size() = {count}");
         int idx = 0;
         var listed = list.ListItems(log, typedAtSlot: 11);
-        log.AppendLine($"[ADLX] Itens lidos com At(): {listed.Count}");
+        log.AppendLine($"[ADLX] Items read with At(): {listed.Count}");
         foreach (var item in listed)
         {
             AdlxObject gpuObj = item.Query("IADLXGPU") ?? item;
@@ -283,7 +283,7 @@ public sealed partial class AdlxSession : IDisposable
             {
                 if (!_perf.GetPtrWith(18, _gpu.Ptr, out IntPtr p).Succeeded() || p == IntPtr.Zero)
                 {
-                    snap.Error = "GetCurrentGPUMetrics falhou";
+                    snap.Error = "GetCurrentGPUMetrics failed";
                     return snap;
                 }
 

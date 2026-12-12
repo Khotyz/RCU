@@ -249,7 +249,7 @@ public sealed class AppProfileEngine : IDisposable
 
     private void Activate(AppProfile profile)
     {
-        LogService.Info($"Perfil por app: ativando '{profile.Name}' ({profile.ExeName})");
+        LogService.Info($"Per-app profile: activating '{profile.Name}' ({profile.ExeName})");
 
         var src = profile.UseGlobal && _global != null ? _global() : profile;
         var gfx = src.Graphics;
@@ -257,7 +257,7 @@ public sealed class AppProfileEngine : IDisposable
         _restoreFsr = null;
         if (gfx.Fsr == true && FsrCompatService.Evaluate(profile).NativeCurrent)
         {
-            LogService.Info($"Perfil '{profile.Name}': FSR nativo já na versão atual, troca do driver ignorada");
+            LogService.Info($"Profile '{profile.Name}': native FSR already current, driver swap skipped");
             gfx = gfx.Clone();
             gfx.Fsr = null;
         }
@@ -269,7 +269,7 @@ public sealed class AppProfileEngine : IDisposable
             {
                 _restoreFsr = DriverFsrService.Get();
                 var fr = DriverFsrService.Set(gfx.Fsr.Value);
-                LogService.Info($"Perfil '{profile.Name}' (FSR no driver): {(fr.Ok ? "ok" : "falhou")} - {fr.Message}");
+                LogService.Info($"Profile '{profile.Name}' (driver FSR): {(fr.Ok ? "ok" : "failed")} - {fr.Message}");
                 if (!fr.Ok) _restoreFsr = null;
             }
 
@@ -288,12 +288,12 @@ public sealed class AppProfileEngine : IDisposable
         if (!gfx.IsEmpty)
         {
             var r = _hardware.ApplyGraphics(gfx);
-            LogService.Info($"Perfil '{profile.Name}' (gráficos): {r.Summary}");
+            LogService.Info($"Profile '{profile.Name}' (graphics): {r.Summary}");
             foreach (var item in r.Items) report.Add(item.Feature, item.Result);
         }
         else
         {
-            LogService.Info($"Perfil '{profile.Name}': nenhuma opção de gráficos configurada.");
+            LogService.Info($"Profile '{profile.Name}': no graphics option configured.");
         }
 
         if (src.PowerLimitPercent != null && _hardware.Caps.Tuning.AnyTuning)
@@ -302,7 +302,7 @@ public sealed class AppProfileEngine : IDisposable
             _restoreTuning = new TuningSettings { PowerLimitPercent = cur.PowerLimitPercent };
             var t = new TuningSettings { PowerLimitPercent = src.PowerLimitPercent };
             var rt = _hardware.ApplyTuning(t, "app profile");
-            LogService.Info($"Perfil '{profile.Name}' (tuning): {rt.Summary}");
+            LogService.Info($"Profile '{profile.Name}' (tuning): {rt.Summary}");
             foreach (var item in rt.Items) report.Add(item.Feature, item.Result);
         }
 
@@ -318,13 +318,13 @@ public sealed class AppProfileEngine : IDisposable
     private void Deactivate()
     {
         var profile = _active;
-        LogService.Info($"Perfil por app: encerrando '{profile?.Name}'");
+        LogService.Info($"Per-app profile: ending '{profile?.Name}'");
 
         {
             if (_restoreGraphics != null && !_restoreGraphics.IsEmpty)
             {
                 var r = _hardware.ApplyGraphics(_restoreGraphics);
-                LogService.Info($"Restaurar gráficos: {r.Summary}");
+                LogService.Info($"Restore graphics: {r.Summary}");
             }
 
             if (_restoreTuning != null)
@@ -336,7 +336,7 @@ public sealed class AppProfileEngine : IDisposable
             if (_restoreFsr != null)
             {
                 var r = DriverFsrService.Set(_restoreFsr.Value);
-                LogService.Info($"Restaurar FSR no driver: {(r.Ok ? "ok" : "falhou")} - {r.Message}");
+                LogService.Info($"Restore driver FSR: {(r.Ok ? "ok" : "failed")} - {r.Message}");
             }
 
             RestoreGameDisplay();
@@ -388,7 +388,7 @@ public sealed class AppProfileEngine : IDisposable
                 {
                     _restoreDisplay = (info.Index, back);
                     var r = _hardware.ApplyDisplay(info.Index, want);
-                    LogService.Info($"Perfil '{name}' (display): {r.Summary}");
+                    LogService.Info($"Profile '{name}' (display): {r.Summary}");
                     foreach (var item in r.Items) report.Add(item.Feature, item.Result);
                 }
             }
@@ -401,7 +401,7 @@ public sealed class AppProfileEngine : IDisposable
         }
         catch (Exception ex)
         {
-            LogService.Error($"Perfil '{name}' (display): {ex.Message}");
+            LogService.Error($"Profile '{name}' (display): {ex.Message}");
         }
         finally
         {
@@ -444,7 +444,7 @@ public sealed class AppProfileEngine : IDisposable
             }
             catch (Exception ex)
             {
-                LogService.Error($"Aplicar perfil agora: {ex.Message}");
+                LogService.Error($"Apply profile now: {ex.Message}");
             }
 
             return LastReport;

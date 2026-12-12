@@ -20,7 +20,7 @@ public sealed class ProfileManager
         }
         catch (Exception ex)
         {
-            LogService.Error($"Perfil inválido '{filePath}': {ex.Message}");
+            LogService.Error($"Invalid profile '{filePath}': {ex.Message}");
             return null;
         }
     }
@@ -40,7 +40,7 @@ public sealed class ProfileManager
         }
         catch (Exception ex)
         {
-            LogService.Error($"Perfil inválido '{filePath}': {ex.Message}");
+            LogService.Error($"Invalid profile '{filePath}': {ex.Message}");
             return null;
         }
     }

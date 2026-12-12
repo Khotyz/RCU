@@ -1,0 +1,16 @@
+name: Feature request
+description: Suggest something RCU could do.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you would like
+      description: Describe the feature and what problem it solves.
+    validations:
+      required: true
+  - type: input
+    id: gpu
+    attributes:
+      label: GPU model
+      description: If it only applies to some GPUs, say which.

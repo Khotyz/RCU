@@ -738,7 +738,7 @@ public sealed partial class AppsPage : Page
         }
         catch (Exception ex)
         {
-            LogService.Error($"Aplicar perfil agora: {ex.Message}");
+            LogService.Error($"Apply profile now: {ex.Message}");
             Show(StatusBar, InfoBarSeverity.Error, L("Apps.TestFailed"), ex.Message);
         }
     }

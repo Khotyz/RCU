@@ -84,7 +84,7 @@ public static class UpdateService
             {
                 if (res.StatusCode is System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.TooManyRequests)
                 {
-                    LogService.Warn($"Atualização: API do GitHub respondeu {(int)res.StatusCode}, usando o caminho alternativo.");
+                    LogService.Warn($"Update: GitHub API answered {(int)res.StatusCode}, using the fallback path.");
                     return await CheckFallbackAsync(ct).ConfigureAwait(false);
                 }
 
@@ -136,7 +136,7 @@ public static class UpdateService
         }
         catch (Exception ex)
         {
-            LogService.Warn($"Atualização: falha na verificação ({ex.Message})");
+            LogService.Warn($"Update: check failed ({ex.Message})");
             return (null, ex.Message);
         }
     }
@@ -146,7 +146,7 @@ public static class UpdateService
         bool newer = info.Version > Current;
         bool hasFiles = info.AssetUrl != null;
         Available = newer && hasFiles ? info : null;
-        LogService.Info($"Atualização: instalada {CurrentText}, GitHub {info.Tag} ({info.Version}) => {(Available != null ? "nova versão disponível" : newer ? "release ainda sem Setup ou Portable, ignorada" : "já está atualizado")}");
+        LogService.Info($"Update: installed {CurrentText}, GitHub {info.Tag} ({info.Version}) => {(Available != null ? "new version available" : newer ? "release has no Setup or Portable yet, ignored" : "up to date")}");
         if (Available != null) Found?.Invoke(Available);
         return (info, null);
     }
@@ -192,7 +192,7 @@ public static class UpdateService
         }
         catch (Exception ex)
         {
-            LogService.Warn($"Atualização: caminho alternativo falhou ({ex.Message})");
+            LogService.Warn($"Update: fallback path failed ({ex.Message})");
             return (null, ex.Message);
         }
     }
@@ -262,7 +262,7 @@ public static class UpdateService
         }
         catch (Exception ex)
         {
-            LogService.Error($"Atualização: falha ao baixar ({ex.Message})");
+            LogService.Error($"Update: download failed ({ex.Message})");
             return (false, ex.Message);
         }
     }
@@ -275,7 +275,7 @@ public static class UpdateService
         }
         catch (Exception ex)
         {
-            LogService.Error($"Atualização: não consegui abrir o navegador ({ex.Message})");
+            LogService.Error($"Update: could not open the browser ({ex.Message})");
         }
     }
 }

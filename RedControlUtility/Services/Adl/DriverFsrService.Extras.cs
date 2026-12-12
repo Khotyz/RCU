@@ -59,7 +59,7 @@ public static unsafe partial class DriverFsrService
             {
                 int sup = 0, cur = 0, def = 0;
                 int g = ((delegate* unmanaged[Cdecl]<IntPtr, int, int, int*, int*, int*, int>)pGet)(s.Ctx, d.LogicalAdapter, d.Logical, &sup, &cur, &def);
-                log.Add($"tela {d.Logical}: rc={g} suporte={sup} atual={cur}");
+                log.Add($"screen {d.Logical}: rc={g} supported={sup} current={cur}");
                 if (g == 0 && sup != 0)
                 {
                     supported++;
@@ -111,7 +111,7 @@ public static unsafe partial class DriverFsrService
                 {
                     int sup = 0, cur = 0, def = 0;
                     int g = ((delegate* unmanaged[Cdecl]<IntPtr, int, int, int*, int*, int*, int>)pGet)(s.Ctx, d.LogicalAdapter, d.Logical, &sup, &cur, &def);
-                    now = g == 0 ? $" (suporte={sup}, atual={cur})" : $" (leitura {g})";
+                    now = g == 0 ? $" (supported={sup}, current={cur})" : $" (read {g})";
                     if (r == 0 && g == 0 && (cur != 0) != enable) r = -1;
                 }
 
@@ -161,7 +161,7 @@ public static unsafe partial class DriverFsrService
             string? na = ReadReg(s, "TurboSync_NA");
             string? cur = ReadReg(s, "TurboSync");
             bool supported = rc == 0 && sup == 1 && na != "1";
-            return (supported, cur == "1", $"ADL2_TurboSyncSupport_Get rc={rc} valor={sup}, TurboSync_NA={na ?? "-"}, TurboSync={cur ?? "-"}");
+            return (supported, cur == "1", $"ADL2_TurboSyncSupport_Get rc={rc} value={sup}, TurboSync_NA={na ?? "-"}, TurboSync={cur ?? "-"}");
         }
         catch (Exception ex)
         {
@@ -203,7 +203,7 @@ public static unsafe partial class DriverFsrService
 
             string? back = ReadReg(s, "TurboSync");
             bool ok = (back == "1") == enable;
-            return (ok, $"TurboSync={(enable ? "1" : "0")} (leitura: {back ?? "-"}){notify}");
+            return (ok, $"TurboSync={(enable ? "1" : "0")} (read back: {back ?? "-"}){notify}");
         }
         catch (Exception ex)
         {
@@ -363,7 +363,7 @@ public static unsafe partial class DriverFsrService
             if (pNotify != IntPtr.Zero) ((delegate* unmanaged[Cdecl]<IntPtr, int, int, int, int>)pNotify)(s.Ctx, s.Adapter, 1, 1);
 
             string? back = ReadReg(s, key);
-            return ((back == "1") == enable, $"{key}={(enable ? "1" : "0")} (leitura: {back ?? "-"})");
+            return ((back == "1") == enable, $"{key}={(enable ? "1" : "0")} (read back: {back ?? "-"})");
         }
         catch (Exception ex)
         {

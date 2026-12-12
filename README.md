@@ -2,7 +2,7 @@
 
 A small, open-source control panel for AMD Radeon graphics cards on Windows. Unofficial community project, not affiliated with AMD.
 
-![version](https://img.shields.io/badge/version-0.3.8-blue)
+![version](https://img.shields.io/badge/version-0.3.9-blue)
 
 ## What is RCU?
 
@@ -16,12 +16,20 @@ RCU replaces AMD Software (Adrenalin) for everyday use. Install only the AMD gra
 
 It works with Radeon cards from Polaris (RX 400/500) to RDNA 4, uses very little memory and CPU, and does not need AMD Software to be installed or running.
 
-> **Status:** version 0.3.8, early release. Not every driver and GPU combination behaves the same. If an option does not respond, **Settings → Diagnostics** shows exactly what the driver answered. See [Troubleshooting](#troubleshooting).
+> **Status:** version 0.3.9, early release. Not every driver and GPU combination behaves the same. If an option does not respond, **Settings → Diagnostics** shows exactly what the driver answered. See [Troubleshooting](#troubleshooting).
+
+## Screenshots
+
+![Dashboard with live statistics and history](docs/images/dashboard.png)
+
+![Tuning page with the voltage and frequency curve](docs/images/tuning.png)
+
+![Apps page with the global game profile](docs/images/apps.png)
 
 ## Install
 
 1. Install the AMD graphics driver. A driver-only install is enough.
-2. Download **`RCU-Setup-<version>.exe`** from [Releases](https://github.com/Khotyz/RCU/releases) and run it. It asks for administrator rights, installs to `C:\RCU` by default, and downloads the Microsoft Visual C++ runtime only if your PC does not have it.
+2. Download **`RCU-Setup-<version>.exe`** from [Releases](https://github.com/Khotyz/RCU/releases) and run it. It asks for administrator rights, installs to `C:\Program Files\RCU` by default, and downloads the Microsoft Visual C++ runtime only if your PC does not have it.
 3. Open **Red Control Utility** from the Start menu. During setup you can choose a desktop shortcut and "Start with Windows".
 
 To update, run the new setup over the old one. The old program files are removed first, so nothing from a previous version is left behind, and your settings are kept. A portable ZIP is attached to each release for testing, but the setup is the supported way to use RCU.
@@ -208,6 +216,10 @@ RCU has two overlays. Both are drawn on top of the game as a separate window. Th
 
 RCU checks this repository's GitHub releases once at startup (you can turn it off in Settings). Nothing is downloaded without your confirmation. When a newer release exists, a bar appears with a **Download** button. Run the new setup to update. The check compares the release tag with your version, for example `0.3.0` is newer than `0.2.8`.
 
+## Privacy
+
+RCU collects no telemetry. Its only network requests are the optional update check (GitHub) and driver check (AMD), and neither sends identifying data. See [PRIVACY.md](PRIVACY.md) for details.
+
 ## Game profiles: three ways to use them
 
 AMD offers no public per-game API, so RCU applies the profile itself while the game runs.
@@ -228,7 +240,7 @@ AMD offers no public per-game API, so RCU applies the profile itself while the g
 The card is detected from its PCI device ID and name, covering Polaris, Vega, RDNA 1, 2, 3 and 4. What you can control depends on what your driver reports. RCU disables what it cannot confirm, and where a driver wrongly says "not supported" it tries anyway and reports the real answer.
 
 - **RDNA 1 to RDNA 4:** tuning through ADLX for the features the driver reports.
-- **Polaris (RX 400/500):** frequency and voltage per performance state for undervolting and overclocking. If ADLX does not expose core tuning or fan control, RCU uses AMD Display Library Overdrive N for the missing controls, with minimum and target fan RPM instead of a curve. Polaris tuning has not been verified on real hardware yet.
+- **Polaris (RX 400/500):** frequency and voltage per performance state for undervolting and overclocking. If ADLX does not expose core tuning or fan control, RCU uses AMD Display Library Overdrive N for the missing controls, with minimum and target fan RPM instead of a curve. Polaris tuning has been tested on real hardware, though not exhaustively across every model and driver version.
 - **Other older cards:** ADLX support where available. The sensor fallback is read-only.
 
 ## Feature conflicts the driver enforces
@@ -282,15 +294,19 @@ RCU checks each game offline, the way the driver decides: it looks in the game f
 
 **Drag and drop does not work.** Windows blocks dragging from Explorer into an administrator window. Use the **Add app** button instead.
 
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) to report a problem or send a change, and [SECURITY.md](SECURITY.md) to report a vulnerability.
+
 ## Credits
 
 - [Windows App SDK](https://github.com/microsoft/WindowsAppSDK) and the AMD ADLX and ADL public SDKs for the interface and the driver calls.
 
 ## License and disclaimer
 
-AGPL-3.0, see [LICENSE.txt](LICENSE.txt).
+GPL-3.0, see [LICENSE.txt](LICENSE.txt).
 
-This is an unofficial community project, **not affiliated with, endorsed by or supported by AMD**. "Radeon", "Adrenalin", "FreeSync", "Anti-Lag", "Fluid Motion Frames", "Radeon Boost", "Radeon Chill" and "Radeon Super Resolution" are trademarks of Advanced Micro Devices, Inc. RCU calls AMD's own public driver APIs, like other open-source tools such as GPU-Z. Nothing is reverse engineered and no AMD code is redistributed.
+This is an unofficial community project, **not affiliated with, endorsed by or supported by AMD**. "Radeon", "Adrenalin", "FreeSync", "Anti-Lag", "Fluid Motion Frames", "Radeon Boost", "Radeon Chill" and "Radeon Super Resolution" are trademarks of Advanced Micro Devices, Inc. RCU calls AMD's own public driver APIs, like other open-source tools such as GPU-Z. No AMD code is redistributed.
 
 Manual overclocking, undervolting and firmware-level changes are always at your own risk. The authors are not responsible for damage to hardware, data loss or instability.
 
@@ -330,7 +346,9 @@ The `locales` and `native` folders are copied into the output automatically.
 
 ## Installer and releases
 
-The installer is an Inno Setup script in `installer/RCU.iss`. It installs to `C:\RCU` by default (changeable in the wizard), adds Start menu and optional desktop shortcuts, an optional "start with Windows" entry and a normal uninstaller. When an existing RCU install is found in the folder, its old files are removed before the new version is copied. Settings and logs live in your user profile, so neither updating nor uninstalling touches them.
+A `Build` workflow (`.github/workflows/build.yml`) compiles the project on every push and pull request and checks that the locale files share the same keys.
+
+The installer is an Inno Setup script in `installer/RCU.iss`. It installs to `C:\Program Files\RCU` by default (changeable in the wizard) and offers to remove an old `C:\RCU` install it finds, adds Start menu and optional desktop shortcuts, an optional "start with Windows" entry and a normal uninstaller. When an existing RCU install is found in the folder, its old files are removed before the new version is copied. Settings and logs live in your user profile, so neither updating nor uninstalling touches them.
 
 To build the installer locally:
 
@@ -360,4 +378,4 @@ installer/           Inno Setup script and publish trimming
 
 ---
 
-Built with help from AI.
+AI tools were used for scaffolding, boilerplate, and documentation drafting. All domain logic, driver interop, and release engineering were reviewed and validated manually.

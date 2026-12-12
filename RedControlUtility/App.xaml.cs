@@ -37,13 +37,13 @@ public partial class App : Application
         InitializeComponent();
         UnhandledException += (_, e) =>
         {
-            LogService.Error($"Exceção não tratada: {e.Exception}");
+            LogService.Error($"Unhandled exception: {e.Exception}");
             e.Handled = true;
         };
-        AppDomain.CurrentDomain.UnhandledException += (_, e) => LogService.Error($"Exceção fatal: {e.ExceptionObject}");
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => LogService.Error($"Fatal exception: {e.ExceptionObject}");
         TaskScheduler.UnobservedTaskException += (_, e) =>
         {
-            LogService.Error($"Exceção em tarefa: {e.Exception}");
+            LogService.Error($"Task exception: {e.Exception}");
             e.SetObserved();
         };
 
@@ -83,7 +83,7 @@ public partial class App : Application
         string[] cmd = Environment.GetCommandLineArgs();
 
         RecoveredFromCrash = File.Exists(AppPaths.PendingFlag);
-        if (RecoveredFromCrash) LogService.Warn("Marcador de ajuste pendente encontrado: pulando aplicação automática.");
+        if (RecoveredFromCrash) LogService.Warn("Pending tuning marker found: skipping automatic apply.");
 
         int applyIdx = Array.FindIndex(cmd, a => string.Equals(a, "--apply", StringComparison.OrdinalIgnoreCase));
         if (applyIdx >= 0 && applyIdx + 1 < cmd.Length)
@@ -128,7 +128,7 @@ public partial class App : Application
             }
             catch (Exception ex)
             {
-                LogService.Error($"Encerramento: {ex.Message}");
+                LogService.Error($"Shutdown: {ex.Message}");
             }
             finally
             {
@@ -214,7 +214,7 @@ public partial class App : Application
         }
 
         var report = await Task.Run(() => ApplyProfile(profile, driverChanged ? "driver update reapply" : "startup"));
-        LogService.Info($"Aplicar ao iniciar: {report.Summary}");
+        LogService.Info($"Startup apply: {report.Summary}");
         return true;
     }
 
@@ -285,7 +285,7 @@ public partial class App : Application
             Hardware.Initialize(Settings.Current.Backend, Settings.Current.GpuIndex);
             var r = Hardware.ResetTuningToFactory();
             bool ok = r.Succeeded();
-            LogService.Warn($"Reset automático do tuning: {r.Describe()}");
+            LogService.Warn($"Automatic tuning reset: {r.Describe()}");
 
             CurrentProfile.Tuning = new TuningSettings();
             SaveCurrentProfile();
@@ -337,7 +337,7 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            LogService.Error($"Cor: {ex.Message}");
+            LogService.Error($"Color: {ex.Message}");
             all.Add("Color profile", AdlxResult.Fail);
         }
 
@@ -397,7 +397,7 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            LogService.Error($"Salvar perfil: {ex.Message}");
+            LogService.Error($"Save profile: {ex.Message}");
         }
     }
 
@@ -412,7 +412,7 @@ public partial class App : Application
                  string.Equals(a.ExeName, Path.GetFileName(full), StringComparison.OrdinalIgnoreCase)));
 
             if (profile != null && Hardware.AdlxAvailable) Engine.ActivateNow(profile);
-            else LogService.Info($"--launch: sem perfil/ADLX para {full}, apenas iniciando.");
+            else LogService.Info($"--launch: no profile/ADLX for {full}, just launching.");
 
             var psi = new System.Diagnostics.ProcessStartInfo(full)
             {

@@ -313,7 +313,7 @@ public sealed partial class AdlxSession
             return AdlxResult.NotSupported;
         }
 
-        if (!supported) LogService.Info($"{name}: IsSupported=false, tentando mesmo assim");
+        if (!supported) LogService.Info($"{name}: IsSupported=false, trying anyway");
 
         var r = f.SetBool(SetEnabledSlot(name), on);
         if (!r.Succeeded()) return r;
@@ -322,7 +322,7 @@ public sealed partial class AdlxSession
         {
             if (now != on)
             {
-                LogService.Info($"{name}: pedido {on}, driver respondeu {now}");
+                LogService.Info($"{name}: requested {on}, driver answered {now}");
                 return AdlxResult.Fail;
             }
         }
@@ -345,7 +345,7 @@ public sealed partial class AdlxSession
 
         f.SetBool(SetEnabledSlot(name), false);
         bool off = f.GetBool(4, out bool now).Succeeded() && !now;
-        LogService.Info($"Conflito: desligando {name} ({(off ? "ok" : "o driver não aceitou")})");
+        LogService.Info($"Conflict: turning off {name} ({(off ? "ok" : "the driver did not accept it")})");
         return off;
     }
 
@@ -419,11 +419,11 @@ public sealed partial class AdlxSession
 
         if (op.Name == NEnhSync && EnsureFreeSync())
         {
-            LogService.Info($"{NEnhSync}: FreeSync ligado (é pré-requisito), tentando de novo");
+            LogService.Info($"{NEnhSync}: FreeSync turned on (prerequisite), trying again");
         }
         else if (!ResolveConflicts(op.Name))
         {
-            LogService.Info($"{op.Name}: o driver aceitou mas não manteve o estado");
+            LogService.Info($"{op.Name}: the driver accepted it but did not keep the state");
             return AdlxResult.Fail;
         }
 
@@ -433,13 +433,13 @@ public sealed partial class AdlxSession
         }
         catch (Exception ex)
         {
-            LogService.Error($"ApplyGraphics[{op.Name}] (2ª tentativa): {ex.Message}");
+            LogService.Error($"ApplyGraphics[{op.Name}] (2nd attempt): {ex.Message}");
             return AdlxResult.Fail;
         }
 
         if (!r.Succeeded()) return r;
         bool ok = op.Verify == null || op.Verify().Succeeded();
-        if (!ok) LogService.Info($"{op.Name}: continua sem efeito depois de remover o conflito");
+        if (!ok) LogService.Info($"{op.Name}: still no effect after removing the conflict");
         return ok ? r : AdlxResult.Fail;
     }
 
@@ -449,7 +449,7 @@ public sealed partial class AdlxSession
         {
             if (req.Chill == true || req.Frtc == true || req.ImageSharpening == true || req.Rsr == true || req.Boost == true)
             {
-                LogService.Info("AFMF não convive com Chill/FRTC/Image Sharpening/RSR/Boost: mantendo só o AFMF");
+                LogService.Info("AFMF cannot run with Chill/FRTC/Image Sharpening/RSR/Boost: keeping only AFMF");
                 if (req.Chill == true) report.Add($"{NChill} ({UiHelper.L("Report.AfmfConflict")})", AdlxResult.NotSupported);
                 if (req.Frtc == true) report.Add($"{NFrtc} ({UiHelper.L("Report.AfmfConflict")})", AdlxResult.NotSupported);
                 if (req.ImageSharpening == true) report.Add($"{NRis} ({UiHelper.L("Report.AfmfConflict")})", AdlxResult.NotSupported);
@@ -472,7 +472,7 @@ public sealed partial class AdlxSession
 
         if (req.Chill == true && req.Frtc == true)
         {
-            LogService.Info("Chill e FRTC são exclusivos: mantendo o Chill");
+            LogService.Info("Chill and FRTC are exclusive: keeping Chill");
             req.Frtc = false;
             req.FrtcFps = null;
         }
@@ -539,7 +539,7 @@ public sealed partial class AdlxSession
             {
                 using var f = Feature3D(NFrtc);
                 if (f == null) return AdlxResult.NotSupported;
-                if (!f.Supported()) LogService.Info($"{NFrtc}: IsSupported=false, tentando mesmo assim");
+                if (!f.Supported()) LogService.Info($"{NFrtc}: IsSupported=false, trying anyway");
 
                 int fps = wantFps ?? 0;
                 if (f.GetRange(5, out var rg).Succeeded() && rg.IsValid)
@@ -563,7 +563,7 @@ public sealed partial class AdlxSession
                 bool on = f.GetBool(4, out bool e).Succeeded() && e;
 
                 f.GetInt(6, out int now);
-                LogService.Info($"FRTC: ligado={on}, limite={now} (pedido {fps})");
+                LogService.Info($"FRTC: on={on}, limit={now} (requested {fps})");
                 return on ? AdlxResult.Ok : AdlxResult.Fail;
             }, () =>
             {
@@ -593,7 +593,7 @@ public sealed partial class AdlxSession
             post.Add(new Op(label, false, () =>
             {
                 var r = Run();
-                if (!r.Succeeded()) LogService.Info($"{label}: o driver recusou o valor {want} ({r})");
+                if (!r.Succeeded()) LogService.Info($"{label}: the driver rejected the value {want} ({r})");
                 return r;
             }));
         }
@@ -609,11 +609,11 @@ public sealed partial class AdlxSession
             {
                 using var f = Feature(_3d, S3D.WaitForVerticalRefresh, true);
                 if (f == null) return AdlxResult.NotSupported;
-                if (!f.Supported()) LogService.Info("VSync: IsSupported=false, tentando mesmo assim");
+                if (!f.Supported()) LogService.Info("VSync: IsSupported=false, trying anyway");
                 var r = f.SetInt(S3D.SetVSyncMode, mode);
                 if (r.Succeeded() && f.GetInt(5, out int now).Succeeded())
                 {
-                    LogService.Info($"VSync: pedido {mode}, driver respondeu {now}");
+                    LogService.Info($"VSync: requested {mode}, driver answered {now}");
                     if (now != mode) r = AdlxResult.Fail;
                 }
 

@@ -27,7 +27,7 @@ public static class SingleInstance
         }
         catch (Exception ex)
         {
-            LogService.Warn($"Instância única: {ex.Message}");
+            LogService.Warn($"Single instance: {ex.Message}");
             return true;
         }
     }

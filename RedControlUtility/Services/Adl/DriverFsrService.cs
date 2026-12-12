@@ -150,7 +150,7 @@ public static unsafe partial class DriverFsrService
                         : -1;
                     ok = rc == 0 ? supported != 0 : DriverHasFfxDll(s);
                     if (ok && !DriverHasFfxDll(s)) ok = false;
-                    LogService.Info($"FSR driver: {s.Name} suporte={(rc == 0 ? supported.ToString() : "n/d")} => {(ok ? "sim" : "nao")}");
+                    LogService.Info($"FSR driver: {s.Name} supported={(rc == 0 ? supported.ToString() : "n/a")} => {(ok ? "yes" : "no")}");
                 }
             }
             catch (Exception ex)
@@ -229,7 +229,7 @@ public static unsafe partial class DriverFsrService
             bool? back = ReadValue(s);
             return back == enable
                 ? (true, $"FsrOverride={value} ({s.Name})")
-                : (false, $"gravado, mas a leitura devolveu {(back == true ? "1" : "0")}");
+                : (false, $"written, but the read back returned {(back == true ? "1" : "0")}");
         }
         catch (Exception ex)
         {

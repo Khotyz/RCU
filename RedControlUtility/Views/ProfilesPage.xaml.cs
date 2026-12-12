@@ -322,7 +322,7 @@ public sealed partial class ProfilesPage : Page
         }
         catch (Exception ex)
         {
-            LogService.Error($"Exportar perfil: {ex.Message}");
+            LogService.Error($"Export profile: {ex.Message}");
             Show(StatusBar, InfoBarSeverity.Error, L("Profiles.Failed"), ex.Message);
         }
     }
@@ -352,7 +352,7 @@ public sealed partial class ProfilesPage : Page
         }
         catch (Exception ex)
         {
-            LogService.Error($"Importar perfil: {ex.Message}");
+            LogService.Error($"Import profile: {ex.Message}");
             Show(StatusBar, InfoBarSeverity.Error, L("Profiles.Failed"), ex.Message);
         }
     }

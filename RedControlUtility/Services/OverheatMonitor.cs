@@ -78,7 +78,7 @@ public sealed class OverheatMonitor : IDisposable
     private void Warn(int temp, int limit, bool log)
     {
         _lastWarn = DateTime.UtcNow;
-        if (log) LogService.Warn($"GPU em {temp} C (limite {limit} C).");
+        if (log) LogService.Warn($"GPU at {temp} C (limit {limit} C).");
         var s = App.Settings.Current;
         double seconds = s.OverheatAlwaysOn ? 15 : Math.Clamp(s.OverheatSeconds, 3, 60);
         App.MainWindowInstance?.DispatcherQueue.TryEnqueue(() =>

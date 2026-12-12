@@ -134,7 +134,7 @@ public sealed partial class AdlxSession
             c.GpuScaling = f != null;
             if (f != null)
             {
-                if (!f.Supported()) LogOnce($"Escala da GPU: IsSupported=false em '{info.Name}' (liberada mesmo assim)");
+                if (!f.Supported()) LogOnce($"GPU scaling: IsSupported=false on '{info.Name}' (allowed anyway)");
                 if (f.GetBool(4, out bool e).Succeeded()) s.GpuScaling = e;
             }
         }
@@ -155,7 +155,7 @@ public sealed partial class AdlxSession
             bool readable = f != null && f.GetBool(4, out isOn).Succeeded();
             if (readable) s.IntegerScaling = isOn;
             c.IntegerScaling = f != null && (readable || f.Supported());
-            if (f != null && !c.IntegerScaling) LogOnce($"Escala inteira: indisponível em '{info.Name}', opção desativada");
+            if (f != null && !c.IntegerScaling) LogOnce($"Integer scaling: unavailable on '{info.Name}', option disabled");
         }
 
         using (var f = DisplayFeature(d, DispSvc.ScalingMode))
@@ -227,7 +227,7 @@ public sealed partial class AdlxSession
                     {
                         if (now != value.Value)
                         {
-                            LogService.Info($"Display: {name} pedido {value.Value}, driver respondeu {now}");
+                            LogService.Info($"Display: {name} requested {value.Value}, driver answered {now}");
                             Thread.Sleep(150);
                             f.SetBool(5, value.Value);
                             if (f.GetBool(4, out bool again).Succeeded()) now = again;
@@ -259,7 +259,7 @@ public sealed partial class AdlxSession
 
                     if (s.Vsr == true && !(ReadBool(DispSvc.GpuScaling, out bool gsNow) && gsNow))
                     {
-                        LogService.Info("VSR pedido: ligando a escala da GPU (pré-requisito)");
+                        LogService.Info("VSR requested: turning on GPU scaling (prerequisite)");
                         report.Add(UiHelper.L("Report.GpuScalingForVsr"), Toggle(UiHelper.L("Report.GpuScaling"), DispSvc.GpuScaling, true));
                     }
 
@@ -288,7 +288,7 @@ public sealed partial class AdlxSession
 
                 if (!scalingWillBeOn && s.Vsr == true)
                 {
-                    LogService.Info("VSR: a escala da GPU está desligada; o driver pode ignorar o VSR.");
+                    LogService.Info("VSR: GPU scaling is off; the driver may ignore VSR.");
                 }
 
                 int?[] colors = { s.Hue, s.Saturation, s.Brightness, s.Contrast, s.Temperature };

@@ -1,0 +1,44 @@
+name: Build
+
+on:
+  push:
+    branches:
+      - master
+    paths-ignore:
+      - "**/*.md"
+  pull_request:
+    paths-ignore:
+      - "**/*.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - uses: microsoft/setup-msbuild@v2
+        with:
+          msbuild-architecture: x64
+
+      - name: Build
+        shell: pwsh
+        run: msbuild RedControlUtility/RedControlUtility.csproj /restore /t:Build /p:Configuration=Release /p:Platform=x64 /p:RcuBuildInstaller=false
+
+      - name: Check locales
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem RedControlUtility/locales -Filter '*.json' -File
+          $baseline = (Get-Content RedControlUtility/locales/en-US.json -Raw | ConvertFrom-Json -AsHashtable).Keys
+          foreach ($f in $files) {
+            $keys = (Get-Content $f.FullName -Raw | ConvertFrom-Json -AsHashtable).Keys
+            $diff = Compare-Object $baseline $keys
+            if ($diff) { throw "$($f.Name) differs from en-US.json: $($diff.InputObject -join ', ')" }
+          }

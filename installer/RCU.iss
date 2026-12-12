@@ -28,11 +28,11 @@ AppPublisher=Khotyz
 AppPublisherURL=https://github.com/Khotyz/RCU
 AppSupportURL=https://github.com/Khotyz/RCU/issues
 AppUpdatesURL=https://github.com/Khotyz/RCU/releases
-DefaultDirName=C:\RCU
+DefaultDirName={autopf}\RCU
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 DisableDirPage=no
-UsePreviousAppDir=yes
+UsePreviousAppDir=no
 PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -63,6 +63,11 @@ english.VcRedistFailed=The Microsoft Visual C++ runtime could not be installed, 
 brazilianportuguese.VcRedistFailed=Não foi possível instalar o runtime do Microsoft Visual C++, que o RCU precisa para abrir. Verifique sua conexão com a internet ou instale-o em https://aka.ms/vs/17/release/vc_redist.x64.exe e execute este instalador novamente.
 spanish.VcRedistFailed=No se pudo instalar el runtime de Microsoft Visual C++, que RCU necesita para iniciar. Comprueba tu conexión a internet o instálalo desde https://aka.ms/vs/17/release/vc_redist.x64.exe y vuelve a ejecutar este instalador.
 simplifiedchinese.VcRedistFailed=无法安装 Microsoft Visual C++ 运行库,而 RCU 需要它才能启动。请检查网络连接,或从 https://aka.ms/vs/17/release/vc_redist.x64.exe 手动安装,然后重新运行此安装程序。
+
+english.OldInstallFound=An existing RCU installation was found at C:\RCU. The new version installs to Program Files. Remove the old installation now?
+brazilianportuguese.OldInstallFound=Foi encontrada uma instalação do RCU em C:\RCU. A nova versão é instalada em Arquivos de Programas. Remover a instalação antiga agora?
+spanish.OldInstallFound=Se encontró una instalación de RCU en C:\RCU. La nueva versión se instala en Archivos de programa. ¿Quieres eliminar la instalación antigua ahora?
+simplifiedchinese.OldInstallFound=在 C:\RCU 发现了已有的 RCU 安装。新版本将安装到 Program Files。现在删除旧安装吗？
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
@@ -115,6 +120,23 @@ Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM {#AppExe}"; Flags: runhidden
 Type: filesandordirs; Name: "{app}"
 
 [Code]
+function InitializeSetup(): Boolean;
+var
+  OldPath: String;
+  ResultCode: Integer;
+begin
+  OldPath := 'C:\RCU';
+  if DirExists(OldPath) and FileExists(OldPath + '\{#AppExe}') then
+  begin
+    if MsgBox(ExpandConstant('{cm:OldInstallFound}'), mbConfirmation, MB_YESNO) = IDYES then
+    begin
+      Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#AppExe}', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+      DelTree(OldPath, True, True, True);
+    end;
+  end;
+  Result := True;
+end;
+
 function IsExistingInstall: Boolean;
 begin
   Result := FileExists(ExpandConstant('{app}\{#AppExe}'));

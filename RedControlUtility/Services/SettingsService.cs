@@ -41,7 +41,7 @@ public sealed class SettingsService
         }
         catch (Exception ex)
         {
-            LogService.Error($"Falha ao ler settings.json: {ex.Message}");
+            LogService.Error($"Failed to read settings.json: {ex.Message}");
         }
     }
 
@@ -54,7 +54,7 @@ public sealed class SettingsService
         }
         catch (Exception ex)
         {
-            LogService.Error($"Falha ao salvar settings.json: {ex.Message}");
+            LogService.Error($"Failed to save settings.json: {ex.Message}");
         }
     }
 }

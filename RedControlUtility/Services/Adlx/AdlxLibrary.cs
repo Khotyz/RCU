@@ -111,7 +111,7 @@ public sealed unsafe class AdlxLibrary : IDisposable
                 }
             }
 
-            log.AppendLine($"[AMD] ADLX do driver: {FormatVersion(driverVersion)} (\"{lib.Version}\"); SDK do app: {FormatVersion(SdkFullVersion)}.");
+            log.AppendLine($"[AMD] Driver ADLX: {FormatVersion(driverVersion)} (\"{lib.Version}\"); app SDK: {FormatVersion(SdkFullVersion)}.");
 
             var versionsToTry = new List<ulong>();
             if (driverVersion > 0) versionsToTry.Add(driverVersion);
@@ -148,7 +148,7 @@ public sealed unsafe class AdlxLibrary : IDisposable
                         lib.AdlMapping = mapping;
                         if (incompatible)
                         {
-                            lib.BackendName += " [modo driver legado]";
+                            lib.BackendName += " [legacy driver mode]";
                         }
                         return lib;
                     }
@@ -177,7 +177,7 @@ public sealed unsafe class AdlxLibrary : IDisposable
 
         if (!NativeLibrary.TryLoad(path, out IntPtr module))
         {
-            log.AppendLine("[Helper] Falha ao carregar RedAdlxHelper.dll (se for build Debug, precisa do VC++ Debug runtime: VCRUNTIME140D/ucrtbased; compile em Release).");
+            log.AppendLine("[Helper] Failed to load RedAdlxHelper.dll (a Debug build needs the VC++ Debug runtime: VCRUNTIME140D/ucrtbased; build in Release).");
             return null;
         }
 
@@ -189,7 +189,7 @@ public sealed unsafe class AdlxLibrary : IDisposable
             _ = NativeLibrary.TryGetExport(module, "ADLXHelper_Terminate", out IntPtr pTerm);
             if (pInit == IntPtr.Zero || pSys == IntPtr.Zero)
             {
-                log.AppendLine("[Helper] A DLL helper não exporta ADLXHelper_Initialize/ADLXHelper_GetSystemServices.");
+                log.AppendLine("[Helper] The helper DLL does not export ADLXHelper_Initialize/ADLXHelper_GetSystemServices.");
                 lib.Dispose();
                 return null;
             }
@@ -220,7 +220,7 @@ public sealed unsafe class AdlxLibrary : IDisposable
         }
         catch (Exception ex)
         {
-            log.AppendLine($"[Helper] Exceção: {ex.Message}");
+            log.AppendLine($"[Helper] Exception: {ex.Message}");
         }
 
         lib.Dispose();

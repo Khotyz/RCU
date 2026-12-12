@@ -370,7 +370,7 @@ public static class UiHelper
             if (!kept)
             {
                 var back = await Task.Run(() => hw.ApplyTuning(before, "revert"));
-                LogService.Info($"Ajuste revertido: {back.Summary}");
+                LogService.Info($"Tuning reverted: {back.Summary}");
                 LastTuningApplyUtc = DateTime.UtcNow;
             }
         }

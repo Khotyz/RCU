@@ -45,16 +45,16 @@ public sealed class StabilityWatchdog : IDisposable
             _handle = EvtSubscribe(IntPtr.Zero, IntPtr.Zero, "System", Query, IntPtr.Zero, IntPtr.Zero, _callback, EvtSubscribeToFutureEvents);
             if (_handle == IntPtr.Zero)
             {
-                LogService.Warn($"Vigia de estabilidade indisponível (erro {Marshal.GetLastWin32Error()}).");
+                LogService.Warn($"Stability watchdog unavailable (error {Marshal.GetLastWin32Error()}).");
                 _callback = null;
                 return;
             }
 
-            LogService.Info("Vigia de estabilidade ativo (eventos de driver de vídeo).");
+            LogService.Info("Stability watchdog active (video driver events).");
         }
         catch (Exception ex)
         {
-            LogService.Warn($"Vigia de estabilidade indisponível: {ex.Message}");
+            LogService.Warn($"Stability watchdog unavailable: {ex.Message}");
             Stop();
         }
     }
@@ -71,7 +71,7 @@ public sealed class StabilityWatchdog : IDisposable
         }
         catch (Exception ex)
         {
-            LogService.Error($"Vigia de estabilidade: {ex.Message}");
+            LogService.Error($"Stability watchdog: {ex.Message}");
         }
 
         return 0;
@@ -82,7 +82,7 @@ public sealed class StabilityWatchdog : IDisposable
         IntPtr buf = Marshal.AllocHGlobal(16384);
         try
         {
-            if (!EvtRender(IntPtr.Zero, hEvent, EvtRenderEventXml, 16384, buf, out _, out _)) return "evento do driver de video";
+            if (!EvtRender(IntPtr.Zero, hEvent, EvtRenderEventXml, 16384, buf, out _, out _)) return "video driver event";
             string xml = Marshal.PtrToStringUni(buf) ?? string.Empty;
             string provider = ProviderRegex.Match(xml) is { Success: true } p ? p.Groups[1].Value : "driver";
             string id = IdRegex.Match(xml) is { Success: true } i ? i.Groups[1].Value : "?";
