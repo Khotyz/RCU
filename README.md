@@ -2,7 +2,7 @@
 
 A small, open-source control panel for AMD Radeon graphics cards on Windows. Unofficial community project, not affiliated with AMD.
 
-![version](https://img.shields.io/badge/version-0.3.9-blue)
+![version](https://img.shields.io/badge/version-0.3.10-blue)
 
 ## What is RCU?
 
@@ -16,7 +16,7 @@ RCU replaces AMD Software (Adrenalin) for everyday use. Install only the AMD gra
 
 It works with Radeon cards from Polaris (RX 400/500) to RDNA 4, uses very little memory and CPU, and does not need AMD Software to be installed or running.
 
-> **Status:** version 0.3.9, early release. Not every driver and GPU combination behaves the same. If an option does not respond, **Settings → Diagnostics** shows exactly what the driver answered. See [Troubleshooting](#troubleshooting).
+> **Status:** version 0.3.10, early release. Not every driver and GPU combination behaves the same. If an option does not respond, **Settings → Diagnostics** shows exactly what the driver answered. See [Troubleshooting](#troubleshooting).
 
 ## Screenshots
 
@@ -61,7 +61,7 @@ An option your card or driver does not offer stays greyed out.
 
 ### Dashboard
 
-GPU model, architecture, memory, driver version, BIOS, subsystem ID, PCIe link (current and maximum, the current one drops at idle) and live statistics: usage, clocks, temperatures, power, fan speed (and duty when the driver reports it) and VRAM. Four small charts show the last two minutes of usage, hotspot temperature, power and fan speed. They only collect data while the Dashboard is open, so they cost nothing while the app is in the tray. The Dashboard also shows which game profile is active and offers the quick presets. A **System check** card lists Hardware-Accelerated GPU Scheduling, Multiplane Overlay and Resizable BAR with a glowing dot when each one is active and a dim dot when it is off, so you can see the settings that most often cause stutter or flicker at a glance. It also shows Adaptive Sync (VRR / FreeSync) for each monitor, lit when FreeSync is on and dim when it is off, with the variable refresh range. It follows the monitor by itself: when you turn FreeSync on or off in the monitor's own menu, Windows sees the monitor reconnect and the light changes within a few seconds. On RDNA 2 it adds a short warning under HAGS.
+GPU model, architecture, memory, driver version, BIOS, subsystem ID, PCIe link (current and maximum, the current one drops at idle) and live statistics: usage, clocks, temperatures, power, fan speed (and duty when the driver reports it) and VRAM. Four small charts show the last two minutes of usage, hotspot temperature, power and fan speed. They only collect data while the Dashboard is open, so they cost nothing while the app is in the tray. **Record to CSV** in the History card writes every sensor reading (usage, clocks, temperatures, power, fan, VRAM, voltage) with a timestamp to a file you choose until you press **Stop recording**. The recording keeps running when you leave the Dashboard or start a game, which makes it easy to compare two undervolt settings. The Dashboard also shows which game profile is active and offers the quick presets. A **System check** card lists Hardware-Accelerated GPU Scheduling, Multiplane Overlay and Resizable BAR with a glowing dot when each one is active and a dim dot when it is off, so you can see the settings that most often cause stutter or flicker at a glance. It also shows Adaptive Sync (VRR / FreeSync) for each monitor, lit when FreeSync is on and dim when it is off, with the variable refresh range. It follows the monitor by itself: when you turn FreeSync on or off in the monitor's own menu, Windows sees the monitor reconnect and the light changes within a few seconds. On RDNA 2 it adds a short warning under HAGS.
 
 ### Apps (game profiles)
 
@@ -69,7 +69,7 @@ GPU model, architecture, memory, driver version, BIOS, subsystem ID, PCIe link (
 2. Select it and set each option to **Driver default**, **On** or **Off**, or give it a value. Anything left on Driver default is not touched.
 3. Options with a value (frame cap, Chill range, sharpening, Boost resolution, power limit) show a slider with presets once you turn them on.
 4. **Quick setup** fills the whole profile in one click: Competitive, 60 FPS cap, Power saver, Image quality, Clear all.
-5. **Search games** scans Steam, Epic Games and GOG and adds several games at once, as a grid or a list.
+5. **Search games** scans Steam, Epic Games and GOG and adds several games at once, as a grid or a list. RCU picks the executable whose name matches the game and avoids launchers and helper servers. **Keep game list in sync** repeats the scan at every start: it adds new games (following the global settings), removes the ones that were uninstalled, corrects a wrong executable, and never adds again a game you removed yourself.
 6. **Add running process** lists the programs open right now. Settings only apply when a game starts, so close it and open it again after adding.
 7. **Recent activations** lists the last 5 times a profile was applied, with the time, the game and what it changed, so you can see in two seconds which profile is active or was just active.
 8. **Global profile** is one set of options shared by every game that has *Use the global profile* ticked. New games start with their own settings.
@@ -79,6 +79,8 @@ Each game can also run a program when it starts and another when it closes, for 
 **Display while the game runs.** Each game profile also has a Display section: color temperature, GPU scaling, Virtual Super Resolution and refresh rate. They apply to the main display only while the game runs and are restored when it closes, for example 7000 K with scaling off for one shooter and 5500 K with VSR on for another game on the same PC. Anything left on Unchanged is not touched, and a game that uses the global profile gets the global profile's display settings. While a game's display settings are active, the settings drift check for the display pauses so it does not undo them.
 
 When a game closes, your previous values are always restored.
+
+**Shader cache** (per game) shows how much cache the game uses, and **Clear shader cache** deletes the driver shader files that belong to that game. While the game runs with its profile active, RCU asks Windows which cache files the game process has open and remembers their ids, so later cleanups work even when the game is closed. The id the driver uses for most games is a hash of the executable name, which RCU also computes, so games that never ran under RCU are matched by name. Files written during the sessions RCU saw are removed as well, and for Steam games RCU also finds the game in your Steam library and empties its own shader cache folder. The game needs to have run at least once with its profile active. **Settings** shows the total size of the shader caches next to **Clear shader caches**, and the diagnostics text lists the driver cache values found in the registry.
 
 ### Tuning
 
@@ -104,6 +106,8 @@ Keep as many profiles as you need, for example one per undervolt or overclock ex
 - **Duplicate** copies a profile under a new name, which is the quickest way to branch a working undervolt before changing it.
 - **Rename**, **Export** and **Delete** work on any profile. **Export** asks what to include: Tuning, Graphics, Display and Apps. Quick buttons pick everything, only Tuning, only Apps, or everything except Apps, and you can tick any mix. Sections you leave out stay empty in the file, and importing always creates a new profile, so nothing you already have is overwritten.
 - **Import profile** adds the file to the library as a new profile (the name is made unique if needed) and leaves the active one alone. Commands to run on start or exit are removed from imported apps. A profile from another GPU is adapted on import: color, color temperature, Adaptive Sync and the other display settings carry over (monitors are matched by order when their IDs differ), while values tied to the original card (clocks, voltage, VRAM, memory timing, fan RPM, and FSR upgrade on GPUs older than RDNA 2) are skipped and listed in the message.
+
+**Switching quickly.** Right-click the tray icon to see all your profiles and pick one, the active one is checked. The Profiles page also has an optional shortcut (off by default) that activates the next profile in alphabetical order on every press. A profile made for another GPU generation is not switched from the tray or the shortcut, you can still activate it from the Profiles page after confirming.
 
 Profiles are stored as JSON files in the `profiles` folder inside the RCU data folder and are included in **Export all** and **Import all**. Capturing the current driver state and resetting software color still work on the active profile.
 
@@ -140,7 +144,7 @@ What you apply is saved and enforced while the app runs, including in the tray. 
 
 If the driver changes a saved value behind your back, RCU puts it back and shows a notice for 15 seconds naming what drifted. If that notice keeps coming back, the undervolt is probably unstable.
 
-The tray icon shows the state while the window is closed: a graphite tile for factory settings, a tile in your theme's accent color when saved tuning is applied, and an inverted white tile while a game profile is active. The tray and window icons are drawn at runtime, so they follow the selected theme.
+The tray icon shows the state while the window is closed: a graphite tile for factory settings, a tile in your theme's accent color when saved tuning is applied, and an inverted white tile while a game profile is active. The tray and window icons are drawn at runtime, so they follow the selected theme. The tray menu also lists your profiles.
 
 After a driver update, RCU notices that the driver version changed and asks "Driver updated from X to Y. Reapply saved profile now?" before the first apply. **Yes** applies the profile immediately. **No** leaves the GPU alone and pauses persistence until the next restart.
 
@@ -261,7 +265,7 @@ RCU has no standalone frame rate limit. For a cap, use Radeon Chill with the sam
 
 FSR upgrade needs RDNA 2 or newer (RX 6000 and up). On older cards the option is disabled with a note. It works straight in the driver, without AMD Software. The driver reads the setting when a game starts, so RCU sets it as the game opens and restores it afterwards. If the game was already running, restart it. The game must have FSR 3.1 or newer enabled in its own settings, and the driver only upgrades the titles it supports. Vulkan games are not covered.
 
-RCU checks each game offline, the way the driver decides: it looks in the game folder for the signed AMD FSR 3.1 DLL (`amd_fidelityfx_dx12.dll`). The result is shown in the profile overlay when the game starts (for example "FSR 4.1: Not supported (no FSR 3.1)") and under the FSR option on the Apps page, with the reason. Possible answers: supported, native (the game ships its own FSR DLL; RCU only skips the driver swap when that DLL is already 4.1 or newer, otherwise the driver may upgrade it), GPU too old, driver too old (RDNA 2 needs Adrenalin 26.10.1, RDNA 3 26.6.2, RDNA 4 25.9.1), OptiScaler (its own FSR files are ignored and the driver swap is still applied), no FSR 3.1 DLL, Vulkan only, older FSR, DLL not signed by AMD, or not checked. The label reads FSR 4.1 when the installed Adrenalin is new enough for your GPU (26.6.2 on RDNA 3 and RDNA 4, 26.10.1 on RDNA 2), otherwise FSR 4. A driver older than the minimum for your GPU is reported as not supported even if it answers the query. Vulkan games that ship the newer FSR SDK DLLs (loader or upscaler) count as built in, while Vulkan games with the older FSR 3.1 DLL are not upgraded by the driver. The check runs only when a profile activates or an app is selected, and results are cached for 10 minutes. The driver also keeps its own list of games that cannot be read offline, so "Supported" means a compatible DLL was found and the final confirmation happens when the game runs. When the game is supported, a **Turn on FSR for this game** button appears next to the option on the Apps page.
+RCU checks each game offline, the way the driver decides: it looks in the game folder for the signed AMD FSR 3.1 DLL (`amd_fidelityfx_dx12.dll`). The result is shown in the profile overlay when the game starts (for example "FSR 4.1: No driver upgrade for this game") and under the FSR option on the Apps page, with an icon and the reason in a tooltip. A game without the FSR 3.1 DLL is not a problem: it only means the driver has nothing to upgrade, and many games ship FSR 4 built in, selectable in the game's own settings. Possible answers: supported, native (the game ships its own FSR DLL; RCU only skips the driver swap when that DLL is already 4.1 or newer, otherwise the driver may upgrade it), GPU too old, driver too old (RDNA 2 needs Adrenalin 26.10.1, RDNA 3 26.6.2, RDNA 4 25.9.1), OptiScaler (its own FSR files are ignored and the driver swap is still applied), no FSR 3.1 DLL, Vulkan only, older FSR, DLL not signed by AMD, or not checked. The label reads FSR 4.1 when the installed Adrenalin is new enough for your GPU (26.6.2 on RDNA 3 and RDNA 4, 26.10.1 on RDNA 2), otherwise FSR 4. A driver older than the minimum for your GPU is reported as not supported even if it answers the query. Vulkan games that ship the newer FSR SDK DLLs (loader or upscaler) count as built in, while Vulkan games with the older FSR 3.1 DLL are not upgraded by the driver. The check runs only when a profile activates or an app is selected, and results are cached for 10 minutes. The driver also keeps its own list of games that cannot be read offline, so "Supported" means a compatible DLL was found and the final confirmation happens when the game runs. When the game is supported, a **Turn on FSR for this game** button appears next to the option on the Apps page.
 
 ## Memory and CPU use
 

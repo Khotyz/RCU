@@ -7,7 +7,8 @@ public static class ProfileSummary
 {
     public static List<OverlayItem> Build(AppProfile p, GraphicsCapabilities c, bool fsrAvailable)
     {
-        var g = p.Graphics;
+        var src = p.UseGlobal && App.CurrentProfile.GlobalGame is { } shared ? shared : p;
+        var g = src.Graphics;
         var items = new List<OverlayItem>();
         string OnOff(bool v) => v ? L("Common.On") : L("Common.Off");
         void Flag(string name, bool? v) { if (v != null) items.Add(new OverlayItem(name, OnOff(v.Value), v.Value)); }
@@ -36,8 +37,8 @@ public static class ProfileSummary
         if (c.VSync && g.VSyncMode != null) items.Add(new OverlayItem("V-Sync", g.VSyncMode.ToString() ?? "", true));
         if (c.Chill) Val("Radeon Chill", g.Chill, g.ChillMinFps != null && g.ChillMaxFps != null ? $"{g.ChillMinFps}-{g.ChillMaxFps} fps" : L("Common.On"));
         if (c.Frtc) Val("FRTC", g.Frtc, g.FrtcFps != null ? $"{g.FrtcFps} fps" : L("Common.On"));
-        if (p.PowerLimitPercent != null) items.Add(new OverlayItem(L("Notify.Power"), $"{p.PowerLimitPercent:+0;-0;0}%", true));
-        var d = p.Display;
+        if (src.PowerLimitPercent != null) items.Add(new OverlayItem(L("Notify.Power"), $"{src.PowerLimitPercent:+0;-0;0}%", true));
+        var d = src.Display;
         if (d != null)
         {
             if (d.Temperature != null) items.Add(new OverlayItem(L("Notify.ColorTemp"), $"{d.Temperature} K", true));
@@ -46,6 +47,7 @@ public static class ProfileSummary
             if (d.RefreshRate != null) items.Add(new OverlayItem(L("Notify.RefreshRate"), $"{d.RefreshRate} Hz", true));
         }
 
+        if (items.Count == 0) items.Add(new OverlayItem(L("Notify.NoChanges"), string.Empty, false));
         return items;
     }
 }

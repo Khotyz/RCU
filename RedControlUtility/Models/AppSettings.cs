@@ -54,6 +54,11 @@ public sealed class AppSettings
     public bool MetricsHotkeyEnabled { get; set; }
     public uint MetricsHotkeyMods { get; set; } = 6;
     public uint MetricsHotkeyKey { get; set; } = 0x4F;
+    public bool AutoSyncGames { get; set; }
+    public List<string> GameSyncIgnored { get; set; } = new();
+    public bool ProfileHotkeyEnabled { get; set; }
+    public uint ProfileHotkeyMods { get; set; } = 3;
+    public uint ProfileHotkeyKey { get; set; } = 0x50;
     public int MetricsCorner { get; set; } = 1;
     public int MetricsItems { get; set; } = 0x3F;
     public int MetricsLayout { get; set; }

@@ -122,6 +122,7 @@ public partial class App : Application
                 TuningPersistence.Stop();
                 Overheat.Stop();
                 Engine.Stop();
+                SensorRecorderService.Stop();
                 Sensors.Stop();
                 SaveCurrentProfile();
                 Settings.Save();
@@ -135,6 +136,8 @@ public partial class App : Application
                 Hardware.Dispose();
             }
         };
+
+        if (!SafeMode) FsrCompatService.WarmUp();
 
         bool minimized = !SafeMode && (cmd.Any(a => string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase)) || Settings.Current.StartMinimized && cmd.Any(a => string.Equals(a, "--startup", StringComparison.OrdinalIgnoreCase)));
         if (minimized && !RecoveredFromCrash && MainWindowInstance is MainWindow mw)

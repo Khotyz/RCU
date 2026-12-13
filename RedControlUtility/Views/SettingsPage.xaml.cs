@@ -28,6 +28,14 @@ public sealed partial class SettingsPage : Page
         UndervoltTestService.Shared.Finished += OnUvFinished;
         Load();
         RefreshUv();
+        _ = RefreshShaderSizeAsync();
+    }
+
+    private async Task RefreshShaderSizeAsync()
+    {
+        long bytes = await Task.Run(ShaderCacheService.SizeBytes);
+        double gb = bytes / 1073741824.0;
+        ShaderSizeText.Text = L("Settings.ShaderSize", gb >= 1 ? $"{gb:0.0} GB" : $"{bytes / 1048576.0:0} MB");
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
@@ -584,6 +592,7 @@ public sealed partial class SettingsPage : Page
         int n = await Task.Run(ShaderCacheService.ClearShaderCaches);
         var r = await Task.Run(() => App.Hardware.ResetDriverShaderCache());
         Show(StatusBar, InfoBarSeverity.Success, L("Settings.ShaderCleared", n, r.Succeeded() ? L("Common.Yes") : L("Common.No")));
+        await RefreshShaderSizeAsync();
     }
 
     private async void CopyDiag_Click(object sender, RoutedEventArgs e)

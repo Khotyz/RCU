@@ -585,6 +585,19 @@ public sealed class HardwareService : IDisposable
         return r;
     }
 
+    private static string FsrDiag(string exePath)
+    {
+        try
+        {
+            var info = FsrCompatService.Evaluate(exePath, 4000);
+            return info.Dll.Length > 0 ? $"{info.State} {info.Dll} {info.Version}" : info.State.ToString();
+        }
+        catch (Exception ex)
+        {
+            return ex.Message;
+        }
+    }
+
     public string BuildDiagnostics()
     {
         var sb = new StringBuilder();
@@ -595,6 +608,27 @@ public sealed class HardwareService : IDisposable
         sb.AppendLine($"Driver check: {DriverCheckService.LastStatus}");
         sb.AppendLine(GraphicsSystemService.DiagnosticLine(SystemSettingKind.Hags));
         sb.AppendLine(GraphicsSystemService.DiagnosticLine(SystemSettingKind.Mpo));
+        sb.AppendLine();
+        sb.AppendLine("--- Shader cache ---");
+        sb.Append(ShaderCacheService.DriverReport());
+        sb.AppendLine();
+        sb.AppendLine("--- Games ---");
+        try
+        {
+            var running = new HashSet<string>(ProcessListService.Snapshot().Select(x => x.Name), StringComparer.OrdinalIgnoreCase);
+            var games = App.CurrentProfile.Apps;
+            sb.AppendLine($"Per-app profiles: {games.Count}, keep in sync: {App.Settings.Current.AutoSyncGames}");
+            foreach (var g in games)
+            {
+                string stem = Path.GetFileNameWithoutExtension(g.ExeName);
+                sb.AppendLine($"{g.Name} | {g.ExecutablePath} | exists={File.Exists(g.ExecutablePath)} | {g.Source} | enabled={g.Enabled} | global={g.UseGlobal} | running={running.Contains(stem)} | fsr={FsrDiag(g.ExecutablePath)}");
+            }
+        }
+        catch (Exception ex)
+        {
+            sb.AppendLine($"Games: {ex.Message}");
+        }
+
         sb.AppendLine();
         sb.AppendLine("--- "+UiHelper.L("Diag.Init")+" ---");
         sb.AppendLine(InitReport);

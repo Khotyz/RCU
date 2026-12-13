@@ -27,6 +27,7 @@
                 <Button x:Name="FromProcessButton" Click="FromProcess_Click" rcu:Loc.Key="Apps.FromProcess" rcu:Loc.Tip="Apps.FromProcessTip" />
                 <Button x:Name="RemoveButton" Click="Remove_Click" rcu:Loc.Key="Apps.Remove" />
                 <Button x:Name="TestButton" Click="Test_Click" rcu:Loc.Key="Apps.TestNow" rcu:Loc.Tip="Apps.TestNowTip" />
+                <ToggleSwitch x:Name="AutoSyncToggle" rcu:Loc.Header="Apps.AutoSync" rcu:Loc.Tip="Apps.AutoSyncTip" Toggled="AutoSync_Toggled" />
                 <TextBlock VerticalAlignment="Center" Opacity="0.65" rcu:Loc.Key="Apps.DropHint" />
             </ctl:WrapPanel>
 
@@ -77,14 +78,26 @@
                         </Grid>
                         <CheckBox x:Name="UseGlobalCheck" rcu:Loc.Key="Apps.UseGlobal" rcu:Loc.Tip="Apps.UseGlobalTip" Checked="UseGlobal_Changed" Unchecked="UseGlobal_Changed" />
 
-                        <Grid x:Name="CommandsPanel" ColumnSpacing="10" RowSpacing="4">
+                        <Grid x:Name="ShaderPanel" ColumnSpacing="10" Margin="0,6,0,2">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="190" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                            <TextBlock Grid.Row="0" Style="{StaticResource RowLabel}" rcu:Loc.Key="Apps.RunOnStart" rcu:Loc.Tip="Tip.RunCommand" />
-                            <TextBox x:Name="RunOnStartBox" Grid.Row="0" Grid.Column="1" rcu:Loc.Tip="Tip.RunCommand" TextChanged="Command_TextChanged" />
-                            <TextBlock Grid.Row="1" Style="{StaticResource RowLabel}" rcu:Loc.Key="Apps.RunOnExit" rcu:Loc.Tip="Tip.RunCommand" />
-                            <TextBox x:Name="RunOnExitBox" Grid.Row="1" Grid.Column="1" rcu:Loc.Tip="Tip.RunCommand" TextChanged="Command_TextChanged" />
+                            <TextBlock VerticalAlignment="Center" rcu:Loc.Key="Apps.ShaderCache" rcu:Loc.Tip="Apps.ClearShaderTip" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="16">
+                                <TextBlock x:Name="ShaderSizeText" MinWidth="80" VerticalAlignment="Center" Opacity="0.8" />
+                                <Button x:Name="ClearShaderButton" Click="ClearAppShader_Click" rcu:Loc.Key="Apps.ClearShader" rcu:Loc.Tip="Apps.ClearShaderTip" />
+                            </StackPanel>
                         </Grid>
+
+                        <Expander x:Name="CommandsPanel" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12" Margin="0,6,0,2">
+                            <Expander.Header><TextBlock Style="{StaticResource SectionTitleStyle}" rcu:Loc.Key="Apps.Commands" /></Expander.Header>
+                            <Grid ColumnSpacing="10" RowSpacing="4">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="190" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Style="{StaticResource RowLabel}" rcu:Loc.Key="Apps.RunOnStart" rcu:Loc.Tip="Tip.RunCommand" />
+                                <TextBox x:Name="RunOnStartBox" Grid.Row="0" Grid.Column="1" rcu:Loc.Tip="Tip.RunCommand" TextChanged="Command_TextChanged" />
+                                <TextBlock Grid.Row="1" Style="{StaticResource RowLabel}" rcu:Loc.Key="Apps.RunOnExit" rcu:Loc.Tip="Tip.RunCommand" />
+                                <TextBox x:Name="RunOnExitBox" Grid.Row="1" Grid.Column="1" rcu:Loc.Tip="Tip.RunCommand" TextChanged="Command_TextChanged" />
+                            </Grid>
+                        </Expander>
 
                         <ContentControl x:Name="SettingsHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top">
                         <StackPanel Spacing="4">
@@ -102,7 +115,7 @@
                         <Grid ColumnSpacing="10" RowSpacing="4">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="190" />
-                                <ColumnDefinition Width="Auto" MinWidth="170" />
+                                <ColumnDefinition Width="240" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
@@ -124,7 +137,7 @@
                             <TextBlock Grid.Row="3" Style="{StaticResource RowLabel}" rcu:Loc.Key="Feature.Fsr" rcu:Loc.Tip="Tip.Fsr" />
                             <ComboBox x:Name="FsrCombo" Grid.Row="3" Grid.Column="1" HorizontalAlignment="Stretch" rcu:Loc.Tip="Tip.Fsr" SelectionChanged="Field_SelectionChanged" />
                             <StackPanel Grid.Row="3" Grid.Column="2" Spacing="4" VerticalAlignment="Center">
-                                <TextBlock x:Name="FsrNote" Opacity="0.7" FontSize="12" MaxLines="1" TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
+                                <TextBlock x:Name="FsrNote" Opacity="0.85" FontSize="12" TextWrapping="Wrap" Visibility="Collapsed" />
                                 <Button x:Name="FsrEnableButton" Style="{StaticResource AccentButtonStyle}" Click="FsrEnable_Click" rcu:Loc.Key="Fsr.Enable" rcu:Loc.Tip="Fsr.EnableTip" Visibility="Collapsed" HorizontalAlignment="Left" />
                             </StackPanel>
 
@@ -160,7 +173,7 @@
                             </StackPanel>
 
                             <TextBlock Grid.Row="10" Style="{StaticResource RowLabel}" rcu:Loc.Key="Feature.VSync" rcu:Loc.Tip="Tip.VSync" />
-                            <ComboBox x:Name="VSyncCombo" Grid.Row="10" Grid.Column="1" Grid.ColumnSpan="2" HorizontalAlignment="Left" Width="260" rcu:Loc.Tip="Tip.VSync" SelectionChanged="Field_SelectionChanged" />
+                            <ComboBox x:Name="VSyncCombo" Grid.Row="10" Grid.Column="1" HorizontalAlignment="Stretch" rcu:Loc.Tip="Tip.VSync" SelectionChanged="Field_SelectionChanged" />
 
                             <TextBlock Grid.Row="11" Style="{StaticResource RowLabel}" rcu:Loc.Key="Feature.EnhancedSync" rcu:Loc.Tip="Tip.EnhancedSync" />
                             <ComboBox x:Name="EnhSyncCombo" Grid.Row="11" Grid.Column="1" HorizontalAlignment="Stretch" rcu:Loc.Tip="Tip.EnhancedSync" SelectionChanged="Field_SelectionChanged" />
@@ -175,7 +188,7 @@
                         <Grid ColumnSpacing="10" RowSpacing="4">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="190" />
-                                <ColumnDefinition Width="Auto" MinWidth="170" />
+                                <ColumnDefinition Width="240" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
@@ -202,7 +215,7 @@
                         <Expander x:Name="AdvancedExpander" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12">
                             <Expander.Header><TextBlock Style="{StaticResource SectionTitleStyle}" rcu:Loc.Key="Apps.Advanced" /></Expander.Header>
                             <Grid ColumnSpacing="10" RowSpacing="4">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="190" /><ColumnDefinition Width="Auto" MinWidth="170" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="190" /><ColumnDefinition Width="240" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                                 <TextBlock Grid.Row="0" Style="{StaticResource RowLabel}" rcu:Loc.Key="Feature.AaMode" rcu:Loc.Tip="Tip.AaMode" />
                                 <ComboBox x:Name="AaModeCombo" Grid.Row="0" Grid.Column="1" HorizontalAlignment="Stretch" rcu:Loc.Tip="Tip.AaMode" SelectionChanged="Field_SelectionChanged" />

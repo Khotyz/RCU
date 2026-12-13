@@ -165,13 +165,13 @@ public sealed unsafe class GpuLoadService : IDisposable
         if (CreateDXGIFactory1(ref iid, out IntPtr factory) < 0 || factory == IntPtr.Zero) return IntPtr.Zero;
         IntPtr best = IntPtr.Zero;
         ulong bestMem = 0;
+        byte* desc = stackalloc byte[320];
         try
         {
             for (uint i = 0; i < 16; i++)
             {
                 int hr = ((delegate* unmanaged[Stdcall]<IntPtr, uint, out IntPtr, int>)Table(factory)[12])(factory, i, out IntPtr adapter);
                 if (hr < 0 || adapter == IntPtr.Zero) break;
-                byte* desc = stackalloc byte[320];
                 new Span<byte>(desc, 320).Clear();
                 int dh = ((delegate* unmanaged[Stdcall]<IntPtr, byte*, int>)Table(adapter)[10])(adapter, desc);
                 uint vendor = dh >= 0 ? *(uint*)(desc + 256) : 0;

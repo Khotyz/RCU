@@ -133,11 +133,13 @@ public static unsafe partial class DriverFsrService
         lock (Gate) SupportCache.Clear();
     }
 
+    private static DateTime NegativeAt = DateTime.MinValue;
+
     public static bool IsSupported(int gpuIndex = 0)
     {
         lock (Gate)
         {
-            if (SupportCache.TryGetValue(gpuIndex, out bool cached)) return cached;
+            if (SupportCache.TryGetValue(gpuIndex, out bool cached) && (cached || DateTime.UtcNow - NegativeAt < TimeSpan.FromSeconds(10))) return cached;
             bool ok = false;
             try
             {
@@ -159,6 +161,7 @@ public static unsafe partial class DriverFsrService
             }
 
             SupportCache[gpuIndex] = ok;
+            if (!ok) NegativeAt = DateTime.UtcNow;
             return ok;
         }
     }

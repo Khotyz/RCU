@@ -46,8 +46,11 @@ public sealed partial class DashboardPage : Page
         App.Sensors.Start(App.Settings.Current.SensorIntervalMs);
         App.Engine.ActiveChanged += OnActiveChanged;
         App.Localization.LanguageChanged += RefreshAll;
+        ThemeService.Changed += OnThemeChanged;
+        SensorRecorderService.StateChanged += OnRecorderChanged;
         RefreshAll();
         UpdateTiles(App.Sensors.Latest);
+        UpdateRecordButton();
         StartVrrWatch();
     }
 
@@ -59,6 +62,39 @@ public sealed partial class DashboardPage : Page
         App.Sensors.Stop();
         App.Engine.ActiveChanged -= OnActiveChanged;
         App.Localization.LanguageChanged -= RefreshAll;
+        ThemeService.Changed -= OnThemeChanged;
+        SensorRecorderService.StateChanged -= OnRecorderChanged;
+    }
+
+    private void OnThemeChanged() => DispatcherQueue.TryEnqueue(FillSystemCheck);
+
+    private void OnRecorderChanged() => DispatcherQueue.TryEnqueue(UpdateRecordButton);
+
+    private void UpdateRecordButton()
+    {
+        RecordButton.Content = L(SensorRecorderService.IsRecording ? "History.StopRecord" : "History.Record");
+    }
+
+    private void Record_Click(object sender, RoutedEventArgs e)
+    {
+        if (SensorRecorderService.IsRecording)
+        {
+            long rows = SensorRecorderService.Rows;
+            SensorRecorderService.Stop();
+            Show(StatusBar, InfoBarSeverity.Success, L("History.Saved", rows));
+            return;
+        }
+
+        IntPtr hwnd = App.MainWindowInstance != null ? WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindowInstance) : IntPtr.Zero;
+        string? path = NativeFileDialog.ShowSaveDialog(hwnd, $"{L("History.FileFilter")}\0*.csv\0", "csv", $"RCU-sensors-{DateTime.Now:yyyyMMdd-HHmm}.csv", L("History.Record"));
+        if (path == null) return;
+        if (!SensorRecorderService.Start(path))
+        {
+            Show(StatusBar, InfoBarSeverity.Error, L("History.RecordFailed"));
+            return;
+        }
+
+        Show(StatusBar, InfoBarSeverity.Informational, L("History.Recording", path));
     }
 
     private void StatTip_Opened(object sender, RoutedEventArgs e) => UiHelper.PaintTip((ToolTip)sender);
@@ -68,6 +104,7 @@ public sealed partial class DashboardPage : Page
 
     private void RefreshAll()
     {
+        UpdateRecordButton();
         var hw = App.Hardware;
         var gpu = hw.CurrentGpu;
 

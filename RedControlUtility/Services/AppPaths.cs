@@ -27,6 +27,9 @@ public static class AppPaths
     public static string ThemesDir => Path.Combine(DataDir, "themes");
     public static string UvTestFile => Path.Combine(LocalDir, "uvtest.json");
     public static string DriverCheckFile => Path.Combine(LocalDir, "driver-check.json");
+    public static string ShaderSessionsFile => Path.Combine(LocalDir, "shader-sessions.json");
+    public static string FsrCacheFile => Path.Combine(LocalDir, "fsr-games.json");
+    public static string ShaderKeysFile => Path.Combine(LocalDir, "shader-keys.json");
     public static string AppliesLog => Path.Combine(LocalDir, "applies.log");
 
     private static bool DetectPortable()

@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.IO.Enumeration;
+using System.Text.Json;
 using System.Security.Cryptography.X509Certificates;
 using RedControlUtility.Models;
 using RedControlUtility.Services.Adl;
@@ -63,11 +65,113 @@ public static class FsrCompatService
     private const string Fsr31Dll = "amd_fidelityfx_dx12.dll";
     private const int ScanLimitMs = 1500;
     private const int MaxFiles = 60;
-    private static readonly TimeSpan CacheTime = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan CacheTime = TimeSpan.FromDays(30);
     private static readonly object Gate = new();
     private static readonly Dictionary<string, Scanned> Cache = new(StringComparer.OrdinalIgnoreCase);
 
     private static readonly Version Fsr41 = new(4, 1);
+
+    private sealed record Stored(long Stamp, long At, List<Found> Files);
+
+    private static bool _loaded;
+
+    private static void LoadDisk()
+    {
+        lock (Gate)
+        {
+            if (_loaded) return;
+            _loaded = true;
+            try
+            {
+                if (!File.Exists(AppPaths.FsrCacheFile)) return;
+                var saved = JsonSerializer.Deserialize<Dictionary<string, Stored>>(File.ReadAllText(AppPaths.FsrCacheFile));
+                if (saved == null) return;
+                foreach (var (path, v) in saved)
+                    Cache[path] = new Scanned(new DateTime(v.Stamp, DateTimeKind.Utc), new DateTime(v.At, DateTimeKind.Utc), v.Files);
+            }
+            catch (Exception ex)
+            {
+                LogService.Warn($"FSR cache: {ex.Message}");
+            }
+        }
+    }
+
+    private static void SaveDisk()
+    {
+        try
+        {
+            Dictionary<string, Stored> snapshot;
+            lock (Gate)
+                snapshot = Cache.Where(kv => kv.Value.Files != null)
+                    .ToDictionary(kv => kv.Key, kv => new Stored(kv.Value.Stamp.Ticks, kv.Value.At.Ticks, kv.Value.Files!), StringComparer.OrdinalIgnoreCase);
+            Directory.CreateDirectory(Path.GetDirectoryName(AppPaths.FsrCacheFile)!);
+            File.WriteAllText(AppPaths.FsrCacheFile, JsonSerializer.Serialize(snapshot));
+        }
+        catch (Exception ex)
+        {
+            LogService.Warn($"FSR cache: {ex.Message}");
+        }
+    }
+
+    private static int _warming;
+
+    public static bool? DriverSupport { get; private set; }
+
+    public static bool DriverChecked { get; private set; }
+
+    public static event Action? DriverCheckFinished;
+
+    public static bool DriverSupported()
+    {
+        if (DriverSupport == true) return true;
+        try
+        {
+            bool ok = App.Hardware.Caps.Graphics.Fsr || DriverFsrService.IsSupported();
+            if (ok) DriverSupport = true;
+            return ok;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static void WarmUp()
+    {
+        if (DriverSupport == true || Interlocked.Exchange(ref _warming, 1) == 1) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                for (int attempt = 0; attempt < 6 && !DriverSupported(); attempt++)
+                {
+                    await Task.Delay(2000);
+                    DriverFsrService.ClearCache();
+                }
+
+                DriverChecked = true;
+                DriverCheckFinished?.Invoke();
+                LogService.Info($"FSR upgrade driver check: {(DriverSupport == true ? "supported" : "not confirmed")}");
+                if (DriverSupport != true || !App.Settings.Current.PerAppProfilesEnabled) return;
+                await Task.Delay(15000);
+                foreach (var app in App.CurrentProfile.Apps.ToList())
+                {
+                    if (string.IsNullOrWhiteSpace(app.ExecutablePath)) continue;
+                    var info = Evaluate(app.ExecutablePath, 15000);
+                    LogService.Info($"FSR game check: {app.Name} => {info.State} {info.Dll} {info.Version}".TrimEnd());
+                    await Task.Delay(1000);
+                }
+            }
+            catch (Exception ex)
+            {
+                LogService.Warn($"FSR warm-up: {ex.Message}");
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _warming, 0);
+            }
+        });
+    }
 
     private static Version? Installed()
     {
@@ -101,7 +205,7 @@ public static class FsrCompatService
 
     public static FsrUpgradeInfo Evaluate(AppProfile p) => Evaluate(p.ExecutablePath);
 
-    public static FsrUpgradeInfo Evaluate(string exePath)
+    public static FsrUpgradeInfo Evaluate(string exePath, int scanLimitMs = ScanLimitMs)
     {
         var arch = App.Hardware.CurrentGpu.Architecture;
         string min = MinDriver(arch);
@@ -110,7 +214,7 @@ public static class FsrCompatService
         bool driverOk;
         try
         {
-            driverOk = App.Hardware.Caps.Graphics.Fsr || DriverFsrService.IsSupported();
+            driverOk = DriverSupported();
         }
         catch
         {
@@ -126,7 +230,7 @@ public static class FsrCompatService
         if (!driverOk) return new FsrUpgradeInfo(FsrUpgradeState.DriverUnsupported, string.Empty, string.Empty, min);
         if (string.IsNullOrWhiteSpace(exePath)) return new FsrUpgradeInfo(FsrUpgradeState.Unknown, string.Empty, string.Empty, min);
 
-        var files = Scan(exePath);
+        var files = Scan(exePath, scanLimitMs);
         if (files == null) return new FsrUpgradeInfo(FsrUpgradeState.Unknown, string.Empty, string.Empty, min);
 
         var opti = files.FirstOrDefault(f => f.Name.StartsWith("OptiScaler", StringComparison.OrdinalIgnoreCase));
@@ -171,11 +275,12 @@ public static class FsrCompatService
         return dir;
     }
 
-    private static List<Found>? Scan(string exePath)
+    private static List<Found>? Scan(string exePath, int limitMs)
     {
         try
         {
             if (!File.Exists(exePath)) return null;
+            LoadDisk();
             DateTime stamp = File.GetLastWriteTimeUtc(exePath);
             lock (Gate)
             {
@@ -194,25 +299,33 @@ public static class FsrCompatService
             var list = new List<Found>();
             var clock = Stopwatch.StartNew();
             bool complete = true;
-            foreach (string pattern in new[] { "OptiScaler*", "amd_fidelityfx*.dll", "ffx_*.dll" })
+            var entries = new FileSystemEnumerable<string>(root, (ref FileSystemEntry e) => e.ToFullPath(), options)
             {
-                foreach (string file in Directory.EnumerateFiles(root, pattern, options))
+                ShouldIncludePredicate = (ref FileSystemEntry e) =>
                 {
-                    if (list.Count >= MaxFiles || clock.ElapsedMilliseconds > ScanLimitMs)
-                    {
-                        complete = false;
-                        break;
-                    }
+                    if (e.IsDirectory) return false;
+                    var n = e.FileName;
+                    if (n.StartsWith("OptiScaler", StringComparison.OrdinalIgnoreCase)) return true;
+                    return n.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
+                           && (n.StartsWith("amd_fidelityfx", StringComparison.OrdinalIgnoreCase) || n.StartsWith("ffx_", StringComparison.OrdinalIgnoreCase));
+                }
+            };
 
-                    list.Add(Describe(file));
+            foreach (string file in entries)
+            {
+                if (list.Count >= MaxFiles || clock.ElapsedMilliseconds > limitMs)
+                {
+                    complete = false;
+                    break;
                 }
 
-                if (!complete) break;
+                list.Add(Describe(file));
             }
 
-            List<Found>? result = list.Count > 0 || complete ? list : null;
-            lock (Gate) Cache[exePath] = new Scanned(stamp, DateTime.UtcNow, result);
-            return result;
+            if (!complete && list.Count == 0) return null;
+            lock (Gate) Cache[exePath] = new Scanned(stamp, DateTime.UtcNow, list);
+            if (complete) SaveDisk();
+            return list;
         }
         catch (Exception ex)
         {

@@ -16,7 +16,8 @@ public sealed class TrayService : IDisposable
     private const uint NIM_ADD = 0, NIM_MODIFY = 1, NIM_DELETE = 2;
     private const uint NIF_MESSAGE = 1, NIF_ICON = 2, NIF_TIP = 4, NIF_INFO = 0x10;
     private const uint TPM_RIGHTBUTTON = 0x2, TPM_RETURNCMD = 0x100;
-    private const uint MF_STRING = 0;
+    private const uint MF_STRING = 0, MF_CHECKED = 8, MF_SEPARATOR = 0x800;
+    private const int ProfileBase = 100;
 
     private delegate IntPtr SubclassProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam, UIntPtr id, UIntPtr data);
 
@@ -96,6 +97,7 @@ public sealed class TrayService : IDisposable
 
     public event Action? OpenRequested;
     public event Action? ExitRequested;
+    public event Action<string>? ProfileRequested;
 
     public TrayService()
     {
@@ -228,7 +230,20 @@ public sealed class TrayService : IDisposable
         IntPtr menu = CreatePopupMenu();
         try
         {
+            var profiles = App.Library.List().OrderBy(e => e.Profile.ProfileName, StringComparer.CurrentCultureIgnoreCase).Take(30).ToList();
             AppendMenuW(menu, MF_STRING, (UIntPtr)1, UiHelper.L("Tray.Open"));
+            if (profiles.Count > 1)
+            {
+                AppendMenuW(menu, MF_SEPARATOR, UIntPtr.Zero, string.Empty);
+                for (int i = 0; i < profiles.Count; i++)
+                {
+                    uint flags = MF_STRING | (profiles[i].Active ? MF_CHECKED : 0);
+                    AppendMenuW(menu, flags, (UIntPtr)(ProfileBase + i), profiles[i].Profile.ProfileName.Replace("&", "&&"));
+                }
+
+                AppendMenuW(menu, MF_SEPARATOR, UIntPtr.Zero, string.Empty);
+            }
+
             AppendMenuW(menu, MF_STRING, (UIntPtr)2, UiHelper.L("Tray.Exit"));
             GetCursorPos(out var p);
             SetForegroundWindow(_hwnd);
@@ -236,6 +251,11 @@ public sealed class TrayService : IDisposable
             PostMessageW(_hwnd, 0, IntPtr.Zero, IntPtr.Zero);
             if (cmd == 1) OpenRequested?.Invoke();
             else if (cmd == 2) ExitRequested?.Invoke();
+            else if (cmd >= ProfileBase && cmd - ProfileBase < profiles.Count)
+            {
+                var chosen = profiles[cmd - ProfileBase];
+                if (!chosen.Active) ProfileRequested?.Invoke(chosen.Id);
+            }
         }
         finally
         {

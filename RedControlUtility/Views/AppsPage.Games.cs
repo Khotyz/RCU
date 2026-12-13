@@ -206,6 +206,7 @@ public sealed partial class AppsPage
             var app = NewApp(g.ExecutablePath, g.Name, g.Launcher);
             app.UseGlobal = useGlobal.IsChecked == true;
             Apps.Add(app);
+            App.Settings.Current.GameSyncIgnored.RemoveAll(x => string.Equals(x, g.ExecutablePath, StringComparison.OrdinalIgnoreCase));
             last = app;
             added++;
         }

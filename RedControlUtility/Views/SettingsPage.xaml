@@ -75,6 +75,7 @@
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button Click="Reinit_Click" rcu:Loc.Key="Settings.Reinit" rcu:Loc.Tip="Settings.ReinitTip" />
                         <Button Click="ClearShader_Click" rcu:Loc.Key="Settings.ClearShader" rcu:Loc.Tip="Settings.ClearShaderTip" />
+                        <TextBlock x:Name="ShaderSizeText" VerticalAlignment="Center" Opacity="0.7" />
                     </StackPanel>
                 </StackPanel>
             </Border>

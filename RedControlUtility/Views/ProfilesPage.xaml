@@ -35,6 +35,14 @@
             </Border>
 
             <Border Style="{StaticResource CardStyle}">
+                <StackPanel Spacing="4">
+                    <ToggleSwitch x:Name="ProfileHotkeyToggle" rcu:Loc.Header="Profiles.Hotkey" rcu:Loc.Tip="Profiles.HotkeyTip" Toggled="ProfileHotkey_Changed" />
+                    <TextBlock rcu:Loc.Key="Settings.OverlayHotkeyKeys" Margin="0,4,0,0" />
+                    <ctl:HotkeyPicker x:Name="ProfileHotkeyPick" rcu:Loc.Tip="Settings.OverlayHotkeyKeysTip" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardStyle}">
                 <StackPanel Spacing="10">
                     <TextBlock Style="{StaticResource SectionTitleStyle}" rcu:Loc.Key="Profiles.Reset" />
                     <Button Click="ResetColor_Click" rcu:Loc.Key="Profiles.ResetColor" />

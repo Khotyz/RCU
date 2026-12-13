@@ -71,7 +71,10 @@
                 <StackPanel Spacing="8">
                     <Grid>
                         <TextBlock Style="{StaticResource SectionTitleStyle}" rcu:Loc.Key="History.Title" />
-                        <TextBlock x:Name="HistoryWindowText" HorizontalAlignment="Right" Opacity="0.6" FontSize="12" />
+                        <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <TextBlock x:Name="HistoryWindowText" VerticalAlignment="Center" Opacity="0.6" FontSize="12" />
+                            <Button x:Name="RecordButton" Click="Record_Click" rcu:Loc.Tip="History.RecordTip" Padding="10,2" FontSize="12" />
+                        </StackPanel>
                     </Grid>
                     <Grid ColumnSpacing="16" RowSpacing="10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>

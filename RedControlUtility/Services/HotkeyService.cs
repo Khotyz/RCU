@@ -5,8 +5,8 @@ namespace RedControlUtility.Services;
 public sealed class HotkeyService : IDisposable
 {
     private const int HotkeyBase = 0x5243;
-    public const int SlotProfile = 0, SlotMetrics = 1;
-    private const int Slots = 2;
+    public const int SlotProfile = 0, SlotMetrics = 1, SlotNextProfile = 2;
+    private const int Slots = 3;
     private const uint WM_HOTKEY = 0x0312;
     private const uint MOD_ALT = 1, MOD_CONTROL = 2, MOD_SHIFT = 4, MOD_NOREPEAT = 0x4000;
 

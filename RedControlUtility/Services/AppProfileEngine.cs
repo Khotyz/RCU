@@ -250,6 +250,7 @@ public sealed class AppProfileEngine : IDisposable
     private void Activate(AppProfile profile)
     {
         LogService.Info($"Per-app profile: activating '{profile.Name}' ({profile.ExeName})");
+        FsrCompatService.WarmUp();
 
         var src = profile.UseGlobal && _global != null ? _global() : profile;
         var gfx = src.Graphics;
@@ -310,6 +311,7 @@ public sealed class AppProfileEngine : IDisposable
 
         LastReport = report;
         _active = profile;
+        ShaderCacheSessionService.Begin(profile.ExeName);
         RunCommand(profile.RunOnStart, profile.Name, "start");
         RecordActivation(profile);
         ActiveChanged?.Invoke(profile);
@@ -330,7 +332,7 @@ public sealed class AppProfileEngine : IDisposable
             if (_restoreTuning != null)
             {
                 var r = _hardware.ApplyTuning(_restoreTuning, "app restore");
-                LogService.Info($"Restaurar tuning: {r.Summary}");
+                LogService.Info($"Restore tuning: {r.Summary}");
             }
 
             if (_restoreFsr != null)
@@ -343,6 +345,7 @@ public sealed class AppProfileEngine : IDisposable
         }
 
         if (profile != null) RunCommand(profile.RunOnExit, profile.Name, "exit");
+        ShaderCacheSessionService.End(profile?.ExeName);
         _active = null;
         _family.Clear();
         _restoreGraphics = null;
@@ -416,14 +419,14 @@ public sealed class AppProfileEngine : IDisposable
             if (_restoreDisplay is { } rd)
             {
                 var r = _hardware.ApplyDisplay(rd.Index, rd.Settings);
-                LogService.Info($"Restaurar display: {r.Summary}");
+                LogService.Info($"Restore display: {r.Summary}");
             }
 
             if (_restoreRefresh > 0) DisplayModeService.SetRefresh(_restoreRefresh);
         }
         catch (Exception ex)
         {
-            LogService.Error($"Restaurar display: {ex.Message}");
+            LogService.Error($"Restore display: {ex.Message}");
         }
         finally
         {

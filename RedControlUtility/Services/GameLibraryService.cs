@@ -10,6 +10,7 @@ public sealed class GameEntry
     public string ExecutablePath { get; set; } = string.Empty;
     public string Launcher { get; set; } = string.Empty;
     public string? IconPath { get; set; }
+    public string InstallDir { get; set; } = string.Empty;
 }
 
 public static class GameLibraryService
@@ -20,6 +21,8 @@ public static class GameLibraryService
         "redist", "launcher_helper", "benchmark", "ue4prereq", "easyanticheat", "eac", "battleye", "beservice", "cefsharp", "webhelper",
         "crashpad", "report", "updater", "notification_helper", "oalinst", "physx"
     };
+
+    private static readonly string[] HeavyPenalty = { "server", "helper", "service", "handler", "agent", "subprocess", "bootstrap", "diagnos", "telemetry", "config", "editor", "benchmark" };
 
     private static readonly Regex VdfPath = new("\"path\"\\s+\"([^\"]+)\"", RegexOptions.IgnoreCase);
 
@@ -85,8 +88,8 @@ public static class GameLibraryService
                 if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(dir)) continue;
                 if (IgnoredNames.Any(n => name.Contains(n, StringComparison.OrdinalIgnoreCase))) continue;
                 string install = Path.Combine(apps, "common", dir);
-                string? exe = FindMainExecutable(install);
-                if (exe != null) yield return new GameEntry { Name = name, ExecutablePath = exe, Launcher = "Steam" };
+                string? exe = FindMainExecutable(install, null, name, dir);
+                if (exe != null) yield return new GameEntry { Name = name, ExecutablePath = exe, Launcher = "Steam", InstallDir = install };
             }
         }
     }
@@ -108,9 +111,8 @@ public static class GameLibraryService
                 string install = r.TryGetProperty("InstallLocation", out var i) ? i.GetString() ?? string.Empty : string.Empty;
                 string launch = r.TryGetProperty("LaunchExecutable", out var l) ? l.GetString() ?? string.Empty : string.Empty;
                 if (string.IsNullOrEmpty(name) || !Directory.Exists(install)) continue;
-                string? exe = FindMainExecutable(install);
-                if (exe == null && !string.IsNullOrEmpty(launch) && File.Exists(Path.Combine(install, launch))) exe = Path.Combine(install, launch);
-                if (exe != null) entry = new GameEntry { Name = name, ExecutablePath = exe, Launcher = "Epic Games" };
+                string? exe = FindMainExecutable(install, launch, name, Path.GetFileNameWithoutExtension(launch));
+                if (exe != null) entry = new GameEntry { Name = name, ExecutablePath = exe, Launcher = "Epic Games", InstallDir = install };
             }
             catch (Exception ex)
             {
@@ -133,25 +135,57 @@ public static class GameLibraryService
             string? path = k?.GetValue("path") as string;
             string? exe = k?.GetValue("exe") as string;
             if (string.IsNullOrEmpty(name)) continue;
-            if (string.IsNullOrEmpty(exe) || !File.Exists(exe)) exe = !string.IsNullOrEmpty(path) ? FindMainExecutable(path) : null;
-            if (exe != null) yield return new GameEntry { Name = name, ExecutablePath = exe, Launcher = "GOG" };
+            if (string.IsNullOrEmpty(exe) || !File.Exists(exe)) exe = !string.IsNullOrEmpty(path) ? FindMainExecutable(path, null, name, null) : null;
+            if (exe != null) yield return new GameEntry { Name = name, ExecutablePath = exe, Launcher = "GOG", InstallDir = path ?? string.Empty };
         }
     }
 
-    private static string? FindMainExecutable(string root)
+    private static string Normalize(string? text) => new string((text ?? string.Empty).Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+
+    private static string? FindMainExecutable(string root, string? launchRelative, string? gameName, string? folderName)
     {
         if (!Directory.Exists(root)) return null;
+        string launchPath = string.IsNullOrEmpty(launchRelative) ? string.Empty : Path.GetFullPath(Path.Combine(root, launchRelative));
+        string[] hints = new[] { Normalize(gameName), Normalize(folderName) }.Where(h => h.Length >= 3).Distinct().ToArray();
         var options = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 4, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
-        FileInfo? best = null;
+        string? bestPath = null;
+        double bestScore = double.MinValue;
         foreach (string f in Directory.EnumerateFiles(root, "*.exe", options))
         {
-            string n = Path.GetFileNameWithoutExtension(f);
-            if (IgnoredExe.Any(i => n.Contains(i, StringComparison.OrdinalIgnoreCase))) continue;
-            var fi = new FileInfo(f);
-            if (best == null || fi.Length > best.Length) best = fi;
+            string stem = Path.GetFileNameWithoutExtension(f);
+            if (IgnoredExe.Any(i => stem.Contains(i, StringComparison.OrdinalIgnoreCase))) continue;
+            string norm = Normalize(stem);
+            double score = 0;
+            foreach (string h in hints)
+            {
+                if (norm == h) score = Math.Max(score, 1500);
+                else if (norm.Length >= 4 && (norm.Contains(h) || h.Contains(norm))) score = Math.Max(score, 900);
+            }
+
+            if (norm.EndsWith("shipping", StringComparison.Ordinal)) score += score >= 900 ? 800 : 100;
+            if (launchPath.Length > 0 && string.Equals(Path.GetFullPath(f), launchPath, StringComparison.OrdinalIgnoreCase)) score += 100;
+            if (norm.Contains("launcher")) score -= 400;
+            if (HeavyPenalty.Any(w => norm.Contains(w))) score -= 800;
+            long length = 0;
+            try
+            {
+                length = new FileInfo(f).Length;
+            }
+            catch
+            {
+            }
+
+            score += Math.Log10(length + 1) * 40;
+            int depth = Path.GetRelativePath(root, f).Count(c => c == Path.DirectorySeparatorChar);
+            score -= depth * 15;
+            if (score > bestScore)
+            {
+                bestScore = score;
+                bestPath = f;
+            }
         }
 
-        return best?.FullName;
+        return bestPath;
     }
 
     private static string? VdfValue(string text, string key)

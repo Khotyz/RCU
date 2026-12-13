@@ -32,7 +32,40 @@ public sealed partial class AppsPage : Page
         _saveDebounce = new Debouncer(DispatcherQueue, 400, SaveNow);
         App.Localization.LanguageChanged += Rebuild;
         App.Engine.ActiveChanged += OnActiveChanged;
+        GameSyncService.Completed += OnGamesSynced;
+        FsrCompatService.DriverCheckFinished += OnFsrDriverChecked;
+        _syncLoading = true;
+        AutoSyncToggle.IsOn = App.Settings.Current.AutoSyncGames;
+        _syncLoading = false;
         Rebuild();
+    }
+
+    private bool _syncLoading;
+
+    private void AutoSync_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_syncLoading) return;
+        App.Settings.Current.AutoSyncGames = AutoSyncToggle.IsOn;
+        App.Settings.Save();
+        if (AutoSyncToggle.IsOn) GameSyncService.Run(DispatcherQueue);
+    }
+
+    private void OnFsrDriverChecked()
+    {
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (_app != null) Fill(_app);
+        });
+    }
+
+    private void OnGamesSynced(int added, int removed, int corrected)
+    {
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (added + removed + corrected == 0) return;
+            Rebuild();
+            Show(StatusBar, InfoBarSeverity.Success, L("Apps.SyncResult", added, removed, corrected));
+        });
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
@@ -42,6 +75,8 @@ public sealed partial class AppsPage : Page
         SaveNow();
         App.Localization.LanguageChanged -= Rebuild;
         App.Engine.ActiveChanged -= OnActiveChanged;
+        GameSyncService.Completed -= OnGamesSynced;
+        FsrCompatService.DriverCheckFinished -= OnFsrDriverChecked;
     }
 
     private void RefreshHistory()
@@ -238,12 +273,43 @@ public sealed partial class AppsPage : Page
     private async Task ShowFsrCompatAsync(AppProfile a)
     {
         string path = a.ExecutablePath;
-        var info = await Task.Run(() => FsrCompatService.Evaluate(path));
+        var info = await Task.Run(() => FsrCompatService.Evaluate(path, 15000));
         if (!ReferenceEquals(_app, a) || FsrNote.Visibility != Visibility.Visible) return;
-        FsrNote.Text = $"{FsrCompatService.Label()}: {info.Short}";
+        SetFsrNote(info.Short, info.State);
         UiHelper.SetTip(FsrNote, info.Long);
         _fsrSupported = info.State is FsrUpgradeState.Supported or FsrUpgradeState.OptiScaler;
         UpdateFsrButton();
+    }
+
+    private async Task RecheckFsrDriverAsync(AppProfile a)
+    {
+        await Task.Delay(1500);
+        bool ok = await Task.Run(() =>
+        {
+            Services.Adl.DriverFsrService.ClearCache();
+            return Services.Adl.DriverFsrService.IsSupported();
+        });
+        if (ok && ReferenceEquals(_app, a)) Fill(a);
+    }
+
+    private void SetFsrNote(string text, FsrUpgradeState? state)
+    {
+        string glyph = state switch
+        {
+            FsrUpgradeState.Supported or FsrUpgradeState.Native or FsrUpgradeState.OptiScaler => "\uE73E",
+            FsrUpgradeState.NoFsr or FsrUpgradeState.Vulkan or FsrUpgradeState.Legacy => "\uE946",
+            FsrUpgradeState.NonStandard or FsrUpgradeState.DriverUnsupported or FsrUpgradeState.NoGpu => "\uE7BA",
+            _ => "\uE897"
+        };
+        var brush = state switch
+        {
+            FsrUpgradeState.Supported or FsrUpgradeState.Native or FsrUpgradeState.OptiScaler => ThemeService.AccentBrush(),
+            FsrUpgradeState.NonStandard or FsrUpgradeState.DriverUnsupported or FsrUpgradeState.NoGpu => Application.Current.Resources.TryGetValue("SystemFillColorCautionBrush", out var c) && c is Microsoft.UI.Xaml.Media.Brush cb ? cb : ThemeService.AccentBrush(),
+            _ => ThemeService.MutedBrush()
+        };
+        FsrNote.Inlines.Clear();
+        FsrNote.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = glyph + "  ", FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), Foreground = brush });
+        FsrNote.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = text });
     }
 
     private void UpdateFsrButton()
@@ -251,6 +317,40 @@ public sealed partial class AppsPage : Page
         FsrEnableButton.Visibility = _fsrSupported && _app != null && !IsGlobal(_app) && FsrCombo.SelectedIndex != 1
             ? Visibility.Visible
             : Visibility.Collapsed;
+    }
+
+    private static string FormatSize(long bytes) => bytes >= 1073741824 ? $"{bytes / 1073741824.0:0.0} GB" : $"{bytes / 1048576.0:0} MB";
+
+    private async Task RefreshShaderSizeAsync(AppProfile a)
+    {
+        string exe = a.ExeName;
+        string path = a.ExecutablePath;
+        ShaderSizeText.Text = string.Empty;
+        long bytes = await Task.Run(() => ShaderCacheSessionService.SizeBytes(exe) + SteamShaderCacheService.SizeBytes(path));
+        if (!ReferenceEquals(_app, a)) return;
+        ShaderSizeText.Text = bytes > 0 ? FormatSize(bytes) : L("Apps.ShaderEmpty");
+    }
+
+    private async void ClearAppShader_Click(object sender, RoutedEventArgs e)
+    {
+        if (_app == null || IsGlobal(_app)) return;
+        string exe = _app.ExeName;
+        string path = _app.ExecutablePath;
+        var r = await Task.Run(() =>
+        {
+            var a = ShaderCacheSessionService.Clear(exe);
+            var b = SteamShaderCacheService.Clear(path);
+            return (Files: a.Files + b.Files, Bytes: a.Bytes + b.Bytes);
+        });
+        if (r.Files == 0)
+        {
+            Show(StatusBar, InfoBarSeverity.Informational, L("Apps.ShaderNone"));
+            if (_app != null) _ = RefreshShaderSizeAsync(_app);
+            return;
+        }
+
+        Show(StatusBar, InfoBarSeverity.Success, L("Apps.ShaderCleared", r.Files, FormatSize(r.Bytes)));
+        if (_app != null) _ = RefreshShaderSizeAsync(_app);
     }
 
     private void FsrEnable_Click(object sender, RoutedEventArgs e)
@@ -324,6 +424,8 @@ public sealed partial class AppsPage : Page
             UseGlobalCheck.Visibility = isGlobal ? Visibility.Collapsed : Visibility.Visible;
             UseGlobalCheck.IsChecked = a.UseGlobal;
             CommandsPanel.Visibility = isGlobal ? Visibility.Collapsed : Visibility.Visible;
+            ShaderPanel.Visibility = isGlobal ? Visibility.Collapsed : Visibility.Visible;
+            if (!isGlobal) _ = RefreshShaderSizeAsync(a);
             RunOnStartBox.Text = a.RunOnStart ?? string.Empty;
             RunOnExitBox.Text = a.RunOnExit ?? string.Empty;
             RemoveButton.IsEnabled = !isGlobal && Apps.Count > 0;
@@ -373,22 +475,25 @@ public sealed partial class AppsPage : Page
             AntiLagCombo.IsEnabled = c.AntiLag; AfmfCombo.IsEnabled = c.Afmf;
 
             bool fsrGpu = App.Hardware.CurrentGpu.Architecture.SupportsFsr4();
-            bool fsrDb = !c.Fsr && fsrGpu && Services.Adl.DriverFsrService.IsSupported();
-            FsrCombo.IsEnabled = fsrGpu && (c.Fsr || fsrDb);
+            bool fsrDb = !c.Fsr && fsrGpu && FsrCompatService.DriverSupported();
+            bool fsrAvailable = fsrGpu && (c.Fsr || fsrDb);
+            FsrCombo.IsEnabled = fsrAvailable;
             _fsrSupported = false;
             FsrEnableButton.Visibility = Visibility.Collapsed;
-            bool fsrCheck = FsrCombo.IsEnabled && !isGlobal && !string.IsNullOrWhiteSpace(a.ExecutablePath);
-            FsrNote.Visibility = FsrCombo.IsEnabled && !fsrCheck ? Visibility.Collapsed : Visibility.Visible;
+            bool fsrCheck = fsrAvailable && !isGlobal && !string.IsNullOrWhiteSpace(a.ExecutablePath);
+            FsrNote.Visibility = fsrAvailable && !fsrCheck ? Visibility.Collapsed : Visibility.Visible;
             ToolTipService.SetToolTip(FsrNote, null);
-            if (!FsrCombo.IsEnabled)
+            if (!fsrAvailable)
             {
-                FsrNote.Text = !fsrGpu ? L("Fsr.Short.NoGpu") : L("Fsr.Short.Driver");
+                bool pending = fsrGpu && !FsrCompatService.DriverChecked;
+                SetFsrNote(!fsrGpu ? L("Fsr.Short.NoGpu") : pending ? L("Fsr.Checking") : L("Fsr.Short.DriverUnconfirmed"), !fsrGpu ? FsrUpgradeState.NoGpu : FsrUpgradeState.Unknown);
+                if (fsrGpu && !pending) _ = RecheckFsrDriverAsync(a);
                 UiHelper.SetTip(FsrNote, !fsrGpu ? L("Apps.FsrOldGpu", App.Hardware.CurrentGpu.ArchitectureText) : L("Apps.FsrDriverOnly"));
             }
 
             if (fsrCheck)
             {
-                FsrNote.Text = L("Fsr.Checking");
+                SetFsrNote(L("Fsr.Checking"), null);
                 _ = ShowFsrCompatAsync(a);
             }
 
@@ -746,6 +851,13 @@ public sealed partial class AppsPage : Page
     private void Remove_Click(object sender, RoutedEventArgs e)
     {
         if (_app == null || IsGlobal(_app)) return;
+        var ignored = App.Settings.Current.GameSyncIgnored;
+        if (!string.IsNullOrEmpty(_app.ExecutablePath) && !ignored.Contains(_app.ExecutablePath, StringComparer.OrdinalIgnoreCase))
+        {
+            ignored.Add(_app.ExecutablePath);
+            App.Settings.Save();
+        }
+
         Apps.Remove(_app);
         SaveNow();
         SelectApp(GlobalApp);

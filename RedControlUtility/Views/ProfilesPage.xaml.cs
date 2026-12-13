@@ -14,6 +14,7 @@ public sealed partial class ProfilesPage : Page
     public ProfilesPage()
     {
         InitializeComponent();
+        ProfileHotkeyPick.Changed += () => ProfileHotkey_Changed(this, new RoutedEventArgs());
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -39,8 +40,25 @@ public sealed partial class ProfilesPage : Page
         var p = App.CurrentProfile;
         NameBox.Text = p.ProfileName;
         SummaryText.Text = L("Profiles.Summary", p.GpuModel, p.Architecture, p.Apps.Count);
+        var s = App.Settings.Current;
+        ProfileHotkeyToggle.IsOn = s.ProfileHotkeyEnabled;
+        ProfileHotkeyPick.Set(s.ProfileHotkeyMods, s.ProfileHotkeyKey);
+        ProfileHotkeyPick.IsEnabled = s.ProfileHotkeyEnabled;
         _loading = false;
         BuildList();
+    }
+
+    private void ProfileHotkey_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        var s = App.Settings.Current;
+        s.ProfileHotkeyMods = ProfileHotkeyPick.Mods;
+        s.ProfileHotkeyKey = ProfileHotkeyPick.Key;
+        s.ProfileHotkeyEnabled = ProfileHotkeyToggle.IsOn;
+        ProfileHotkeyPick.IsEnabled = ProfileHotkeyToggle.IsOn;
+        bool ok = HotkeyService.Shared.Apply(HotkeyService.SlotNextProfile, s.ProfileHotkeyEnabled, s.ProfileHotkeyMods, s.ProfileHotkeyKey);
+        App.Settings.Save();
+        if (!ok && s.ProfileHotkeyEnabled) Show(StatusBar, InfoBarSeverity.Warning, L("Settings.OverlayHotkeyFailed"));
     }
 
     private void NameBox_LostFocus(object sender, RoutedEventArgs e)

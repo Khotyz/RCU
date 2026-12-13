@@ -77,6 +77,10 @@ public sealed partial class MainWindow : Window
             {
                 await UiHelper.ConfirmAsync(NavView.XamlRoot, UiHelper.L("Recovery.Title"), UiHelper.L("Recovery.Text"), string.Empty, UiHelper.L("Common.Ok"));
             }
+
+            ThemeService.Refresh();
+            QueueNavIndicatorPaint();
+            if (App.Settings.Current.AutoSyncGames && !App.SafeMode) GameSyncService.Run(DispatcherQueue);
         };
     }
 
@@ -262,6 +266,37 @@ public sealed partial class MainWindow : Window
     {
         _tray.RefreshIcons();
         ApplyThemedWindowIcon();
+        QueueNavIndicatorPaint();
+    }
+
+    private void QueueNavIndicatorPaint()
+    {
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, PaintNavIndicators);
+    }
+
+    private void PaintNavIndicators()
+    {
+        try
+        {
+            var stack = new Stack<DependencyObject>();
+            stack.Push(NavView);
+            var brush = new Microsoft.UI.Xaml.Media.SolidColorBrush(ThemeService.Colors.Accent);
+            while (stack.Count > 0)
+            {
+                var cur = stack.Pop();
+                int n = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(cur);
+                for (int i = 0; i < n; i++)
+                {
+                    var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(cur, i);
+                    if (child is Microsoft.UI.Xaml.Shapes.Rectangle { Name: "SelectionIndicator" } r) r.Fill = brush;
+                    stack.Push(child);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            LogService.Warn($"Nav indicator: {ex.Message}");
+        }
     }
 
     private void ApplyThemedWindowIcon()
@@ -297,6 +332,7 @@ public sealed partial class MainWindow : Window
                 HideToTray();
             };
             _tray.ExitRequested += ExitApp;
+            _tray.ProfileRequested += id => DispatcherQueue.TryEnqueue(() => SwitchProfile(id));
             Closed += (_, _) =>
             {
                 UndervoltTestService.Shared.CancelAndWait(12000);
@@ -318,17 +354,51 @@ public sealed partial class MainWindow : Window
             HotkeyService.Shared.Pressed += slot => DispatcherQueue.TryEnqueue(() =>
             {
                 if (slot == HotkeyService.SlotMetrics) MetricsOverlayService.Shared.Toggle();
+                else if (slot == HotkeyService.SlotNextProfile) CycleProfile();
                 else ToggleOverlayFromHotkey();
             });
             HotkeyService.Shared.Apply(HotkeyService.SlotProfile, App.Settings.Current.OverlayHotkeyEnabled, App.Settings.Current.OverlayHotkeyMods, App.Settings.Current.OverlayHotkeyKey);
             HotkeyService.Shared.Apply(HotkeyService.SlotMetrics, App.Settings.Current.MetricsHotkeyEnabled, App.Settings.Current.MetricsHotkeyMods, App.Settings.Current.MetricsHotkeyKey);
+            HotkeyService.Shared.Apply(HotkeyService.SlotNextProfile, App.Settings.Current.ProfileHotkeyEnabled, App.Settings.Current.ProfileHotkeyMods, App.Settings.Current.ProfileHotkeyKey);
 
             App.Engine.ActiveChanged += OnEngineActiveChanged;
         }
         catch (Exception ex)
         {
-            LogService.Error($"Bandeja: {ex.Message}");
+            LogService.Error($"Tray: {ex.Message}");
         }
+    }
+
+    private async void SwitchProfile(string id)
+    {
+        try
+        {
+            var entry = App.Library.Find(id);
+            if (entry == null) return;
+            var now = App.Hardware.CurrentGpu.Architecture;
+            var arch = entry.Profile.Architecture;
+            if (arch != GpuArchitecture.Unknown && now != GpuArchitecture.Unknown && arch != now)
+            {
+                _tray.Notify(UiHelper.L("Arch.Title"), UiHelper.L("Arch.Message", arch.DisplayName(), now.DisplayName()));
+                return;
+            }
+
+            string name = entry.Profile.ProfileName;
+            await App.SwitchProfileAsync(id);
+            _tray.Notify(UiHelper.L("Tray.ProfileSwitched"), name);
+        }
+        catch (Exception ex)
+        {
+            LogService.Error($"Switch profile: {ex.Message}");
+        }
+    }
+
+    private void CycleProfile()
+    {
+        var all = App.Library.List().OrderBy(e => e.Profile.ProfileName, StringComparer.CurrentCultureIgnoreCase).ToList();
+        if (all.Count < 2) return;
+        int current = all.FindIndex(e => e.Active);
+        SwitchProfile(all[(current + 1) % all.Count].Id);
     }
 
     public void RestartSelf()
@@ -612,6 +682,7 @@ public sealed partial class MainWindow : Window
 
     private void NavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
+        QueueNavIndicatorPaint();
         if (args.SelectedItemContainer is NavigationViewItem item && item.Tag is string tag)
         {
             Type pageType = tag switch
