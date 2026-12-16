@@ -375,6 +375,53 @@ public sealed partial class ProfilesPage : Page
         }
     }
 
+    private async void ImportAdrenalin_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            string? path = NativeFileDialog.ShowOpenDialog(Hwnd, $"{L("Adrenalin.FileFilter")}\0*.xml;*.zip\0", L("Profiles.ImportAdrenalin"));
+            if (string.IsNullOrWhiteSpace(path)) return;
+            string file = Path.GetFileName(path);
+            var result = await Task.Run(() => AdrenalinImportService.Load(path));
+            if (result == null)
+            {
+                AppliesLogService.Record("adrenalin import", file, "not an Adrenalin export");
+                Show(StatusBar, InfoBarSeverity.Error, L("Adrenalin.Invalid"));
+                return;
+            }
+
+            string id = App.Library.Import(result.Profile, Path.GetFileNameWithoutExtension(path));
+            Load();
+            string name = App.Library.Find(id)?.Profile.ProfileName ?? result.Profile.ProfileName;
+            AppliesLogService.Record("adrenalin import", file, $"{result.Imported.Count} settings imported, {result.Skipped.Count} skipped");
+
+            var body = new StackPanel { Spacing = 6, MinWidth = 360 };
+            body.Children.Add(new TextBlock { Text = L("Adrenalin.Imported", result.Imported.Count), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+            foreach (string key in result.Imported) body.Children.Add(new TextBlock { Text = "• " + L(key), TextWrapping = TextWrapping.Wrap });
+            if (result.Skipped.Count > 0)
+            {
+                body.Children.Add(new TextBlock { Text = L("Adrenalin.Skipped", result.Skipped.Count), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 0), TextWrapping = TextWrapping.Wrap });
+                foreach (string key in result.Skipped) body.Children.Add(new TextBlock { Text = "• " + L(key), TextWrapping = TextWrapping.Wrap });
+            }
+
+            var dlg = new ContentDialog
+            {
+                RequestedTheme = ThemeService.Element,
+                XamlRoot = XamlRoot,
+                Title = L("Adrenalin.DialogTitle", name),
+                Content = new ScrollViewer { Content = body, MaxHeight = 420 },
+                CloseButtonText = L("Common.Ok"),
+                DefaultButton = ContentDialogButton.Close
+            };
+            await ThemeService.ShowAsync(dlg);
+        }
+        catch (Exception ex)
+        {
+            LogService.Error($"Import Adrenalin: {ex.Message}");
+            Show(StatusBar, InfoBarSeverity.Error, L("Profiles.Failed"), ex.Message);
+        }
+    }
+
     private void ResetColor_Click(object sender, RoutedEventArgs e)
     {
         var p = App.CurrentProfile;

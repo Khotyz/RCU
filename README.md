@@ -1,8 +1,19 @@
-# Red Control Utility (RCU)
+<p align="center">
+  <img src="RedControlUtility/Assets/AppIcon.png" alt="Red Control Utility" width="128" height="128">
+</p>
 
-A small, open-source control panel for AMD Radeon graphics cards on Windows. Unofficial community project, not affiliated with AMD.
+<h1 align="center">Red Control Utility (RCU)</h1>
 
-![version](https://img.shields.io/badge/version-0.3.10-blue)
+<p align="center">
+  A small, open-source control panel for AMD Radeon graphics cards on Windows.<br>
+  Unofficial community project, not affiliated with AMD.
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/release-0.3.11-blue" alt="release">
+  <img src="https://img.shields.io/github/license/Khotyz/RCU" alt="license">
+  <img src="https://img.shields.io/github/downloads/Khotyz/RCU/total" alt="downloads">
+</p>
 
 ## What is RCU?
 
@@ -16,7 +27,7 @@ RCU replaces AMD Software (Adrenalin) for everyday use. Install only the AMD gra
 
 It works with Radeon cards from Polaris (RX 400/500) to RDNA 4, uses very little memory and CPU, and does not need AMD Software to be installed or running.
 
-> **Status:** version 0.3.10, early release. Not every driver and GPU combination behaves the same. If an option does not respond, **Settings → Diagnostics** shows exactly what the driver answered. See [Troubleshooting](#troubleshooting).
+> **Status:** version 0.3.11, early release. Not every driver and GPU combination behaves the same. If an option does not respond, **Settings → Diagnostics** shows exactly what the driver answered. See [Troubleshooting](#troubleshooting).
 
 ## Screenshots
 
@@ -54,7 +65,7 @@ An option your card or driver does not offer stays greyed out.
 
 1. **Look at the Dashboard.** It shows your GPU, live usage, clocks, temperature, power and fan, plus charts of the last two minutes.
 2. **Try a quick preset.** The Dashboard has one-click presets: Safe undervolt (-25 mV), Quiet, Balanced (factory) and Performance. Their values stay inside the ranges your driver reports.
-3. **Add your games.** Open **Apps**, press **Search games** (it scans Steam, Epic Games and GOG) or **Add app**, and choose the options each game should use.
+3. **Add your games.** Open **Apps**, press **Search games** (it scans Steam, Epic Games, GOG, Battle.net, EA App and Ubisoft Connect) or **Add app**, and choose the options each game should use.
 4. **Let it sit in the tray.** Turn on **Start with Windows** and **Start minimized** in Settings. RCU then does its work quietly in the background.
 
 ## Using the app
@@ -69,7 +80,7 @@ GPU model, architecture, memory, driver version, BIOS, subsystem ID, PCIe link (
 2. Select it and set each option to **Driver default**, **On** or **Off**, or give it a value. Anything left on Driver default is not touched.
 3. Options with a value (frame cap, Chill range, sharpening, Boost resolution, power limit) show a slider with presets once you turn them on.
 4. **Quick setup** fills the whole profile in one click: Competitive, 60 FPS cap, Power saver, Image quality, Clear all.
-5. **Search games** scans Steam, Epic Games and GOG and adds several games at once, as a grid or a list. RCU picks the executable whose name matches the game and avoids launchers and helper servers. **Keep game list in sync** repeats the scan at every start: it adds new games (following the global settings), removes the ones that were uninstalled, corrects a wrong executable, and never adds again a game you removed yourself.
+5. **Search games** scans Steam, Epic Games, GOG, Battle.net, EA App and Ubisoft Connect and adds several games at once, as a grid or a list. RCU picks the executable whose name matches the game and avoids launchers and helper servers. **Keep game list in sync** repeats the scan at every start: it adds new games (following the global settings), removes the ones that were uninstalled, corrects a wrong executable, and never adds again a game you removed yourself.
 6. **Add running process** lists the programs open right now. Settings only apply when a game starts, so close it and open it again after adding.
 7. **Recent activations** lists the last 5 times a profile was applied, with the time, the game and what it changed, so you can see in two seconds which profile is active or was just active.
 8. **Global profile** is one set of options shared by every game that has *Use the global profile* ticked. New games start with their own settings.
@@ -106,6 +117,7 @@ Keep as many profiles as you need, for example one per undervolt or overclock ex
 - **Duplicate** copies a profile under a new name, which is the quickest way to branch a working undervolt before changing it.
 - **Rename**, **Export** and **Delete** work on any profile. **Export** asks what to include: Tuning, Graphics, Display and Apps. Quick buttons pick everything, only Tuning, only Apps, or everything except Apps, and you can tick any mix. Sections you leave out stay empty in the file, and importing always creates a new profile, so nothing you already have is overwritten.
 - **Import profile** adds the file to the library as a new profile (the name is made unique if needed) and leaves the active one alone. Commands to run on start or exit are removed from imported apps. A profile from another GPU is adapted on import: color, color temperature, Adaptive Sync and the other display settings carry over (monitors are matched by order when their IDs differ), while values tied to the original card (clocks, voltage, VRAM, memory timing, fan RPM, and FSR upgrade on GPUs older than RDNA 2) are skipped and listed in the message.
+- **Import from Adrenalin** reads a tuning export from AMD Software (the `.xml` file, or a `.zip` that contains it) and creates a new profile named after the file with "(Adrenalin import)" added, so the active profile is never touched. It brings over the GPU clock range, voltage, VRAM clock and fan curve when they were enabled in the export, and shows what was imported. A file that does not look like an Adrenalin tuning export is refused with a clear message.
 
 **Switching quickly.** Right-click the tray icon to see all your profiles and pick one, the active one is checked. The Profiles page also has an optional shortcut (off by default) that activates the next profile in alphabetical order on every press. A profile made for another GPU generation is not switched from the tray or the shortcut, you can still activate it from the Profiles page after confirming.
 
@@ -145,6 +157,8 @@ What you apply is saved and enforced while the app runs, including in the tray. 
 If the driver changes a saved value behind your back, RCU puts it back and shows a notice for 15 seconds naming what drifted. If that notice keeps coming back, the undervolt is probably unstable.
 
 The tray icon shows the state while the window is closed: a graphite tile for factory settings, a tile in your theme's accent color when saved tuning is applied, and an inverted white tile while a game profile is active. The tray and window icons are drawn at runtime, so they follow the selected theme. The tray menu also lists your profiles.
+
+**Battery profile.** On a laptop (the option only appears when the PC has a battery) you can turn on **Use a profile on battery** in Settings and pick a profile. When the PC switches to battery, RCU activates that profile, and when it is plugged in again it returns to the one that was active before. A profile of a running game always has priority. The switch is remembered only while the app runs, so after a restart the normal active profile is used. Each change is written to the applies log.
 
 After a driver update, RCU notices that the driver version changed and asks "Driver updated from X to Y. Reapply saved profile now?" before the first apply. **Yes** applies the profile immediately. **No** leaves the GPU alone and pauses persistence until the next restart.
 
@@ -236,8 +250,15 @@ AMD offers no public per-game API, so RCU applies the profile itself while the g
 | --- | --- |
 | `--launch "<exe>" [args]` | applies the profile of that app, runs it, restores on exit, then quits |
 | `--apply "<profile.json>"` | applies the profile and quits, with no window |
+| `--get-sensors` | prints the current sensors as JSON (`usage_pct`, `clock_mhz`, `temp_c`, `hotspot_c`, `power_w`, `fan_rpm`, `fan_pct`, `vram_used_mb`, `vram_total_mb`, `voltage_mv`, with `null` when unavailable) and exits |
+| `--list-profiles` | prints the profiles as JSON (id, name, architecture, gpuModel, appCount) and exits |
+| `--profile "<name>"` | activates the profile with that name (not case sensitive) and exits, with an error if it is missing or made for another GPU generation |
+| `--set-tuning '<json>'` | applies tuning from an inline JSON string with the same fields as the saved tuning, prints the result and exits |
+| `--diagnose` | prints the diagnostics text and exits |
 | `--startup` | used by the "start with Windows" entry |
 | `--minimized` | starts hidden in the tray |
+
+The commands that print (`--get-sensors`, `--list-profiles`, `--profile`, `--set-tuning`, `--diagnose`) never create a window. They write to standard output, send problems to standard error, and exit with code 0 on success and a non-zero code on failure. `--get-sensors` works without ADLX and returns `null` for what it cannot read.
 
 ## GPU support: Polaris to RDNA 4
 
@@ -276,7 +297,7 @@ RCU checks each game offline, the way the driver decides: it looks in the game f
 - The overlay samples only while it is on screen. The frame ring buffer (500 floats per game window) exists only while the frame items are shown and is about 100 KB at most.
 - The undervolt stability test uses about 200 KB of managed memory while it runs, plus the GPU buffers of the synthetic load, and nothing when idle. HAGS, MPO and per-game display settings cost nothing between changes.
 - A Debug build with the debugger attached uses 2 to 3 times more memory. Measure a Release build started outside Visual Studio.
-- `--apply` and `--launch` never create a window.
+- `--apply`, `--launch` and the printing commands (`--get-sensors`, `--list-profiles`, `--profile`, `--set-tuning`, `--diagnose`) never create a window.
 
 ## Troubleshooting
 

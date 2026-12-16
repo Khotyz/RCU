@@ -54,6 +54,8 @@
                 <StackPanel Spacing="4">
                     <TextBlock Style="{StaticResource SectionTitleStyle}" rcu:Loc.Key="Settings.GroupApps" />
                     <ToggleSwitch x:Name="PerAppToggle" rcu:Loc.Header="Settings.PerApp" rcu:Loc.Tip="Settings.PerAppTip" Toggled="Toggle_Changed" />
+                    <ToggleSwitch x:Name="BatteryToggle" rcu:Loc.Header="Settings.Battery" rcu:Loc.Tip="Settings.BatteryTip" Toggled="Battery_Changed" />
+                    <ComboBox x:Name="BatteryCombo" Width="300" Visibility="Collapsed" rcu:Loc.Header="Settings.BatteryProfile" rcu:Loc.Tip="Settings.BatteryTip" SelectionChanged="BatteryProfile_Changed" />
                 </StackPanel>
             </Border>
 

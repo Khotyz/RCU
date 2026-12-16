@@ -83,6 +83,8 @@ public sealed partial class SettingsPage : Page
             LiveUndervoltToggle.IsOn = S.LiveApplyUndervolt;
             MinimizeToTrayToggle.IsOn = S.MinimizeToTray;
             PerAppToggle.IsOn = S.PerAppProfilesEnabled;
+            BatteryToggle.IsOn = S.BatteryProfileEnabled;
+            FillBatteryCombo();
             AutoResetToggle.IsOn = S.AutoResetOnInstability;
             OverheatToggle.IsOn = S.OverheatWarn;
             OverheatSlider.Value = Math.Clamp(S.OverheatTempC, 50, 110);
@@ -485,6 +487,39 @@ public sealed partial class SettingsPage : Page
         OverheatOptions.Opacity = OverheatToggle.IsOn ? 1 : 0.5;
         OverheatSlider.IsEnabled = OverheatAlwaysToggle.IsEnabled = OverheatToggle.IsOn;
         OverheatSecondsSlider.IsEnabled = OverheatToggle.IsOn && !OverheatAlwaysToggle.IsOn;
+    }
+
+    private void FillBatteryCombo()
+    {
+        BatteryCombo.Items.Clear();
+        foreach (var entry in App.Library.List())
+        {
+            string name = entry.Profile.ProfileName;
+            BatteryCombo.Items.Add(new ComboBoxItem { Content = name, Tag = name });
+        }
+
+        BatteryCombo.SelectedItem = BatteryCombo.Items.OfType<ComboBoxItem>()
+            .FirstOrDefault(i => string.Equals(i.Tag as string, S.BatteryProfileName, StringComparison.CurrentCultureIgnoreCase));
+        bool laptop = PowerSourceService.HasBattery;
+        BatteryToggle.Visibility = laptop ? Visibility.Visible : Visibility.Collapsed;
+        BatteryCombo.Visibility = laptop && BatteryToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void Battery_Changed(object sender, RoutedEventArgs e)
+    {
+        BatteryCombo.Visibility = BatteryToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
+        if (_loading) return;
+        S.BatteryProfileEnabled = BatteryToggle.IsOn;
+        App.Settings.Save();
+        App.PowerSource.Apply();
+    }
+
+    private void BatteryProfile_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || BatteryCombo.SelectedItem is not ComboBoxItem { Tag: string name }) return;
+        S.BatteryProfileName = name;
+        App.Settings.Save();
+        App.PowerSource.Apply();
     }
 
     private void Toggle_Changed(object sender, RoutedEventArgs e)

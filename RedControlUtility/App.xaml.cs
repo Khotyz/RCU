@@ -19,6 +19,7 @@ public partial class App : Application
     public static DisplayPersistenceService DisplayPersistence { get; } = new();
     public static TuningPersistenceService TuningPersistence { get; } = new();
     public static OverheatMonitor Overheat { get; } = new();
+    public static PowerSourceService PowerSource { get; } = new();
     public static UtilityProfile CurrentProfile { get; set; } = new();
     public static Window? MainWindowInstance { get; private set; }
     public static ProfileLibraryService Library { get; } = new();
@@ -53,7 +54,7 @@ public partial class App : Application
 
         string[] startArgs = Environment.GetCommandLineArgs();
         SafeMode = startArgs.Any(a => string.Equals(a, "--safe", StringComparison.OrdinalIgnoreCase));
-        bool oneShot = startArgs.Any(a => string.Equals(a, "--apply", StringComparison.OrdinalIgnoreCase) || string.Equals(a, "--launch", StringComparison.OrdinalIgnoreCase));
+        bool oneShot = startArgs.Any(a => string.Equals(a, "--apply", StringComparison.OrdinalIgnoreCase) || string.Equals(a, "--launch", StringComparison.OrdinalIgnoreCase)) || CliService.IsCli(startArgs);
         if (!oneShot && !SingleInstance.Acquire(startArgs.Any(a => string.Equals(a, "--restarted", StringComparison.OrdinalIgnoreCase)) ? 10000 : 1500))
         {
             SingleInstance.NotifyExisting();
@@ -84,6 +85,30 @@ public partial class App : Application
 
         RecoveredFromCrash = File.Exists(AppPaths.PendingFlag);
         if (RecoveredFromCrash) LogService.Warn("Pending tuning marker found: skipping automatic apply.");
+
+        if (CliService.IsCli(cmd))
+        {
+            int code = 1;
+            try
+            {
+                code = await CliService.RunAsync(cmd);
+            }
+            catch (Exception ex)
+            {
+                LogService.Error($"CLI: {ex.Message}");
+            }
+
+            try
+            {
+                Hardware.Dispose();
+            }
+            catch (Exception)
+            {
+            }
+
+            Environment.Exit(code);
+            return;
+        }
 
         int applyIdx = Array.FindIndex(cmd, a => string.Equals(a, "--apply", StringComparison.OrdinalIgnoreCase));
         if (applyIdx >= 0 && applyIdx + 1 < cmd.Length)
@@ -154,6 +179,7 @@ public partial class App : Application
         Stability.Unstable += OnGpuUnstable;
         Stability.Start();
         Overheat.Start();
+        PowerSource.Apply();
 
         if (Settings.Current.CheckForUpdates)
         {
@@ -279,7 +305,7 @@ public partial class App : Application
     {
         try
         {
-            LogService.Warn($"Instabilidade da GPU detectada ({what}).");
+            LogService.Warn($"GPU instability detected ({what}).");
             if (UndervoltTestService.NotifyInstability(what)) return;
             if (!Settings.Current.AutoResetOnInstability) return;
             bool hadTuning = CurrentProfile.Tuning.HasValues();
@@ -396,7 +422,7 @@ public partial class App : Application
         if (SettingsService.Frozen) return;
         try
         {
-            File.WriteAllText(AppPaths.ProfileFile, System.Text.Json.JsonSerializer.Serialize(CurrentProfile, Json.Options));
+            AtomicFile.Write(AppPaths.ProfileFile, System.Text.Json.JsonSerializer.Serialize(CurrentProfile, Json.Options));
         }
         catch (Exception ex)
         {
@@ -426,14 +452,41 @@ public partial class App : Application
             using var proc = System.Diagnostics.Process.Start(psi);
             proc?.WaitForExit();
 
-            Thread.Sleep(5000);
-            int misses = 0;
-            while (misses < 5)
+            using var gate = new ManualResetEventSlim(false);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var limit = TimeSpan.FromSeconds(30);
+            gate.Wait(5000);
+            while (clock.Elapsed < limit)
             {
-                var running = System.Diagnostics.Process.GetProcessesByName(name);
-                misses = running.Length == 0 ? misses + 1 : 0;
-                foreach (var r in running) r.Dispose();
-                Thread.Sleep(2000);
+                var running = FindRunning(name, full);
+                if (running == null)
+                {
+                    gate.Wait(2000);
+                    continue;
+                }
+
+                using (running)
+                {
+                    try
+                    {
+                        using var exited = new ManualResetEventSlim(false);
+                        running.EnableRaisingEvents = true;
+                        running.Exited += (_, _) => exited.Set();
+                        if (!running.HasExited) exited.Wait();
+                    }
+                    catch (Exception)
+                    {
+                        while (FindRunning(name, full) is { } alive)
+                        {
+                            alive.Dispose();
+                            gate.Wait(2000);
+                        }
+                    }
+                }
+
+                clock.Restart();
+                limit = TimeSpan.FromSeconds(10);
+                gate.Wait(2000);
             }
 
             Engine.DeactivateNow();
@@ -443,5 +496,20 @@ public partial class App : Application
             LogService.Error($"--launch: {ex.Message}");
             try { Engine.DeactivateNow(); } catch { }
         }
+    }
+
+    private static System.Diagnostics.Process? FindRunning(string name, string full)
+    {
+        System.Diagnostics.Process? match = null;
+        foreach (var p in System.Diagnostics.Process.GetProcessesByName(name))
+        {
+            if (match != null) { p.Dispose(); continue; }
+            bool same;
+            try { same = string.Equals(p.MainModule?.FileName, full, StringComparison.OrdinalIgnoreCase); }
+            catch { same = true; }
+            if (same) match = p; else p.Dispose();
+        }
+
+        return match;
     }
 }

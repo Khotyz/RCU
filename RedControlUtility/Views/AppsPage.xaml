@@ -82,7 +82,10 @@
                             <Grid.ColumnDefinitions><ColumnDefinition Width="190" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                             <TextBlock VerticalAlignment="Center" rcu:Loc.Key="Apps.ShaderCache" rcu:Loc.Tip="Apps.ClearShaderTip" />
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="16">
-                                <TextBlock x:Name="ShaderSizeText" MinWidth="80" VerticalAlignment="Center" Opacity="0.8" />
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <TextBlock x:Name="ShaderSizeText" MinWidth="80" VerticalAlignment="Center" Opacity="0.8" />
+                                    <FontIcon x:Name="ShaderHelpIcon" Glyph="&#xE897;" FontFamily="Segoe Fluent Icons" FontSize="14" Opacity="0.8" VerticalAlignment="Center" Visibility="Collapsed" />
+                                </StackPanel>
                                 <Button x:Name="ClearShaderButton" Click="ClearAppShader_Click" rcu:Loc.Key="Apps.ClearShader" rcu:Loc.Tip="Apps.ClearShaderTip" />
                             </StackPanel>
                         </Grid>

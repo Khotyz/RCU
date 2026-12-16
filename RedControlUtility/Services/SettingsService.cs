@@ -50,7 +50,7 @@ public sealed class SettingsService
         if (Frozen) return;
         try
         {
-            File.WriteAllText(AppPaths.SettingsFile, JsonSerializer.Serialize(Current, Json.Options));
+            AtomicFile.Write(AppPaths.SettingsFile, JsonSerializer.Serialize(Current, Json.Options));
         }
         catch (Exception ex)
         {

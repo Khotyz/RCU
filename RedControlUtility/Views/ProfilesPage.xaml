@@ -29,6 +29,7 @@
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button Style="{StaticResource AccentButtonStyle}" Click="New_Click" rcu:Loc.Key="Profiles.New" rcu:Loc.Tip="Profiles.NewTip" />
                         <Button Click="Import_Click" rcu:Loc.Key="Profiles.Import" rcu:Loc.Tip="Profiles.ImportTip" />
+                        <Button Click="ImportAdrenalin_Click" rcu:Loc.Key="Profiles.ImportAdrenalin" rcu:Loc.Tip="Profiles.ImportAdrenalinTip" />
                     </StackPanel>
                     <StackPanel x:Name="ListHost" Spacing="8" />
                 </StackPanel>

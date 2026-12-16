@@ -5,7 +5,7 @@ namespace RedControlUtility.Services;
 
 public static class GameSyncService
 {
-    private static readonly string[] Launchers = { "Steam", "Epic Games", "GOG" };
+    private static readonly string[] Launchers = { "Steam", "Epic Games", "GOG", "Battle.net", "EA App", "Ubisoft Connect" };
     private static int _running;
 
     public static event Action<int, int, int>? Completed;

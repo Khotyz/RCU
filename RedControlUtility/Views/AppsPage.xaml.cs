@@ -326,9 +326,14 @@ public sealed partial class AppsPage : Page
         string exe = a.ExeName;
         string path = a.ExecutablePath;
         ShaderSizeText.Text = string.Empty;
+        ShaderHelpIcon.Visibility = Visibility.Collapsed;
         long bytes = await Task.Run(() => ShaderCacheSessionService.SizeBytes(exe) + SteamShaderCacheService.SizeBytes(path));
         if (!ReferenceEquals(_app, a)) return;
         ShaderSizeText.Text = bytes > 0 ? FormatSize(bytes) : L("Apps.ShaderEmpty");
+        string? tip = bytes > 0 ? null : L("Apps.ShaderEmptyTip");
+        ToolTipService.SetToolTip(ShaderSizeText, tip);
+        ToolTipService.SetToolTip(ShaderHelpIcon, tip);
+        ShaderHelpIcon.Visibility = bytes > 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private async void ClearAppShader_Click(object sender, RoutedEventArgs e)

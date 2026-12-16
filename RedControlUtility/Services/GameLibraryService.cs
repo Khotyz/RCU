@@ -34,6 +34,9 @@ public static class GameLibraryService
         Safe(() => all.AddRange(ScanSteam()), "Steam");
         Safe(() => all.AddRange(ScanEpic()), "Epic");
         Safe(() => all.AddRange(ScanGog()), "GOG");
+        Safe(() => all.AddRange(ScanBattleNet()), "Battle.net");
+        Safe(() => all.AddRange(ScanEa()), "EA App");
+        Safe(() => all.AddRange(ScanUbisoft()), "Ubisoft Connect");
         return all
             .Where(g => !string.IsNullOrEmpty(g.ExecutablePath) && File.Exists(g.ExecutablePath))
             .GroupBy(g => g.ExecutablePath, StringComparer.OrdinalIgnoreCase)
@@ -140,14 +143,103 @@ public static class GameLibraryService
         }
     }
 
+    private static readonly string[] StrictSkip = { "unins", "uninstall", "crash", "report", "helper", "service" };
+
+    private static readonly string[] LauncherExe = { "battle.net launcher", "battle.net", "ea", "eadesktop", "eabackgroundservice", "ubisoftconnect", "uplaywebcore", "upc", "galaxyclient", "origin", "agent" };
+
+    private static IEnumerable<GameEntry> FromRoots(IEnumerable<string> roots, string launcher)
+    {
+        foreach (string root in roots.Where(r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (!Directory.Exists(root)) continue;
+            string folder = Path.GetFileName(root.TrimEnd('\\', '/'));
+            string? exe = FindMainExecutable(root, null, folder, folder, 1, true);
+            if (exe != null) yield return new GameEntry { Name = folder, ExecutablePath = exe, Launcher = launcher, InstallDir = root };
+        }
+    }
+
+    private static IEnumerable<string> SubDirs(string dir)
+    {
+        if (!Directory.Exists(dir)) return Array.Empty<string>();
+        try { return Directory.EnumerateDirectories(dir).ToList(); }
+        catch { return Array.Empty<string>(); }
+    }
+
+    private static IEnumerable<GameEntry> ScanBattleNet()
+    {
+        var roots = new List<string>();
+        string x86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+        roots.AddRange(SubDirs(Path.Combine(x86, "Battle.net", "Games")));
+        foreach (var view in new[] { RegistryView.Registry32, RegistryView.Registry64 })
+        {
+            using var b = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
+            using var un = b.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall");
+            if (un == null) continue;
+            foreach (string id in un.GetSubKeyNames())
+            {
+                using var k = un.OpenSubKey(id);
+                if (k?.GetValue("Publisher") is string pub && pub.Contains("Blizzard", StringComparison.OrdinalIgnoreCase) &&
+                    k.GetValue("InstallLocation") is string loc && loc.Length > 0 &&
+                    !Path.GetFileName(loc.TrimEnd('\\', '/')).Equals("Battle.net", StringComparison.OrdinalIgnoreCase))
+                    roots.Add(loc);
+            }
+        }
+
+        return FromRoots(roots, "Battle.net");
+    }
+
+    private static IEnumerable<GameEntry> ScanEa()
+    {
+        var roots = new List<string>();
+        string data = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+        roots.AddRange(SubDirs(Path.Combine(data, "EA Desktop", "Content")));
+        roots.AddRange(SubDirs(Path.Combine(data, "Origin", "LocalContent")));
+        foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
+        {
+            foreach (var view in new[] { RegistryView.Registry32, RegistryView.Registry64 })
+            {
+                using var b = RegistryKey.OpenBaseKey(hive, view);
+                using var ea = b.OpenSubKey(@"Software\EA Games") ?? b.OpenSubKey(@"SOFTWARE\EA Games");
+                if (ea == null) continue;
+                foreach (string id in ea.GetSubKeyNames())
+                {
+                    using var k = ea.OpenSubKey(id);
+                    if (k?.GetValue("Install Dir") is string dir) roots.Add(dir);
+                }
+            }
+        }
+
+        return FromRoots(roots, "EA App");
+    }
+
+    private static IEnumerable<GameEntry> ScanUbisoft()
+    {
+        var roots = new List<string>();
+        foreach (var view in new[] { RegistryView.Registry32, RegistryView.Registry64 })
+        {
+            using var b = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
+            using var installs = b.OpenSubKey(@"SOFTWARE\Ubisoft\Launcher\Installs");
+            if (installs == null) continue;
+            foreach (string id in installs.GetSubKeyNames())
+            {
+                using var k = installs.OpenSubKey(id);
+                if (k?.GetValue("InstallDir") is string dir) roots.Add(dir.Replace('/', '\\'));
+            }
+        }
+
+        string x86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+        roots.AddRange(SubDirs(Path.Combine(x86, "Ubisoft", "Ubisoft Game Launcher", "games")));
+        return FromRoots(roots, "Ubisoft Connect");
+    }
+
     private static string Normalize(string? text) => new string((text ?? string.Empty).Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
 
-    private static string? FindMainExecutable(string root, string? launchRelative, string? gameName, string? folderName)
+    private static string? FindMainExecutable(string root, string? launchRelative, string? gameName, string? folderName, int maxDepth = 4, bool strict = false)
     {
         if (!Directory.Exists(root)) return null;
         string launchPath = string.IsNullOrEmpty(launchRelative) ? string.Empty : Path.GetFullPath(Path.Combine(root, launchRelative));
         string[] hints = new[] { Normalize(gameName), Normalize(folderName) }.Where(h => h.Length >= 3).Distinct().ToArray();
-        var options = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 4, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
+        var options = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = maxDepth, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
         string? bestPath = null;
         double bestScore = double.MinValue;
         foreach (string f in Directory.EnumerateFiles(root, "*.exe", options))
@@ -155,6 +247,7 @@ public static class GameLibraryService
             string stem = Path.GetFileNameWithoutExtension(f);
             if (IgnoredExe.Any(i => stem.Contains(i, StringComparison.OrdinalIgnoreCase))) continue;
             string norm = Normalize(stem);
+            if (strict && (StrictSkip.Any(i => stem.Contains(i, StringComparison.OrdinalIgnoreCase)) || LauncherExe.Contains(stem.ToLowerInvariant()))) continue;
             double score = 0;
             foreach (string h in hints)
             {
