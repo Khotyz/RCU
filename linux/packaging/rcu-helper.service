@@ -1,0 +1,27 @@
+[Unit]
+Description=Red Control Utility GPU service
+After=multi-user.target
+
+[Service]
+Type=simple
+Environment=HOME=/var/lib/rcu
+Environment=DOTNET_BUNDLE_EXTRACT_BASE_DIR=/var/lib/rcu/.net
+Environment=DOTNET_gcServer=0
+ExecStart=/opt/red-control-utility/rcu-helper
+Restart=on-failure
+RestartSec=3
+RuntimeDirectory=rcu
+RuntimeDirectoryMode=0755
+StateDirectory=rcu
+ConfigurationDirectory=rcu
+KillSignal=SIGTERM
+TimeoutStopSec=10
+NoNewPrivileges=true
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

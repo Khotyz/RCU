@@ -164,7 +164,7 @@ public partial class App : Application
 
         if (!SafeMode) FsrCompatService.WarmUp();
 
-        bool minimized = !SafeMode && (cmd.Any(a => string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase)) || Settings.Current.StartMinimized && cmd.Any(a => string.Equals(a, "--startup", StringComparison.OrdinalIgnoreCase)));
+        bool minimized = !SafeMode && (cmd.Any(a => string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase)) || Settings.Current.StartMinimized && (cmd.Any(a => string.Equals(a, "--startup", StringComparison.OrdinalIgnoreCase)) || PackageService.StartedByStartupTask()));
         if (minimized && !RecoveredFromCrash && MainWindowInstance is MainWindow mw)
         {
             if (Settings.Current.MinimizeToTray) mw.StartHidden();
@@ -181,12 +181,14 @@ public partial class App : Application
         Overheat.Start();
         PowerSource.Apply();
 
-        if (Settings.Current.CheckForUpdates)
+        bool checkApp = Settings.Current.CheckForUpdates && !PackageService.IsPackaged;
+        bool checkDriver = Settings.Current.CheckDriverUpdates;
+        if (checkApp || checkDriver)
         {
             _ = Task.Run(async () =>
             {
-                await UpdateService.CheckAsync();
-                await DriverCheckService.CheckAsync();
+                if (checkApp) await UpdateService.CheckAsync();
+                if (checkDriver) await DriverCheckService.CheckAsync();
                 TrimIfHidden();
             });
         }

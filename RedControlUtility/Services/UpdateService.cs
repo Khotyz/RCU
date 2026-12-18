@@ -76,9 +76,10 @@ public static class UpdateService
 
     public static async Task<(UpdateInfo? Info, string? Error)> CheckAsync(CancellationToken ct = default)
     {
+        if (PackageService.IsPackaged) return (null, null);
         try
         {
-            string url = $"https://api.github.com/repos/{Owner}/{Repo}/releases/latest";
+            string url = $"https://api.github.com/repos/{Owner}/{Repo}/releases?per_page=15";
             using var res = await Http.GetAsync(url, ct).ConfigureAwait(false);
             if (!res.IsSuccessStatusCode)
             {
@@ -93,42 +94,20 @@ public static class UpdateService
 
             await using var stream = await res.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
             using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
-            var root = doc.RootElement;
+            if (doc.RootElement.ValueKind != JsonValueKind.Array) return (null, UiHelper.L("Err.ReleaseNoVersion"));
 
-            string tag = root.TryGetProperty("tag_name", out var tagEl) ? tagEl.GetString() ?? string.Empty : string.Empty;
-            var version = ParseVersion(tag);
-            if (version == null)
+            UpdateInfo? first = null;
+            foreach (var release in doc.RootElement.EnumerateArray())
             {
-                return (null, UiHelper.L("Err.ReleaseNoVersion"));
+                if (release.TryGetProperty("draft", out var draft) && draft.ValueKind == JsonValueKind.True) continue;
+                if (release.TryGetProperty("prerelease", out var pre) && pre.ValueKind == JsonValueKind.True) continue;
+                var info = ReadRelease(release);
+                if (info == null) continue;
+                first ??= info;
+                if (info.AssetUrl != null) return Publish(info);
             }
 
-            string page = root.TryGetProperty("html_url", out var htmlEl) && htmlEl.GetString() is { Length: > 0 } h
-                ? h
-                : $"https://github.com/{Owner}/{Repo}/releases";
-            string notes = root.TryGetProperty("body", out var bodyEl) ? bodyEl.GetString() ?? string.Empty : string.Empty;
-
-            string? assetUrl = null;
-            string assetName = string.Empty;
-            if (root.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var a in assets.EnumerateArray())
-                {
-                    string name = a.TryGetProperty("name", out var n) ? n.GetString() ?? string.Empty : string.Empty;
-                    string? dl = a.TryGetProperty("browser_download_url", out var d) ? d.GetString() : null;
-                    if (string.IsNullOrEmpty(dl) || string.IsNullOrEmpty(name)) continue;
-                    if (a.TryGetProperty("state", out var st) && !string.Equals(st.GetString(), "uploaded", StringComparison.OrdinalIgnoreCase)) continue;
-                    if (!name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) &&
-                        !name.EndsWith(".msi", StringComparison.OrdinalIgnoreCase) &&
-                        !name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) continue;
-                    bool setup = name.Contains("Setup", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
-                    if (assetUrl != null && !setup) continue;
-                    assetUrl = dl;
-                    assetName = name;
-                    if (setup) break;
-                }
-            }
-
-            return Publish(new UpdateInfo(tag, version, page, assetUrl, assetName, notes));
+            return first == null ? (null, UiHelper.L("Err.ReleaseNoVersion")) : Publish(first);
         }
         catch (OperationCanceledException)
         {
@@ -141,12 +120,46 @@ public static class UpdateService
         }
     }
 
+    private static UpdateInfo? ReadRelease(JsonElement root)
+    {
+        string tag = root.TryGetProperty("tag_name", out var tagEl) ? tagEl.GetString() ?? string.Empty : string.Empty;
+        var version = ParseVersion(tag);
+        if (version == null) return null;
+
+        string page = root.TryGetProperty("html_url", out var htmlEl) && htmlEl.GetString() is { Length: > 0 } h
+            ? h
+            : $"https://github.com/{Owner}/{Repo}/releases";
+        string notes = root.TryGetProperty("body", out var bodyEl) ? bodyEl.GetString() ?? string.Empty : string.Empty;
+
+        string? assetUrl = null;
+        string assetName = string.Empty;
+        if (root.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var a in assets.EnumerateArray())
+            {
+                string name = a.TryGetProperty("name", out var n) ? n.GetString() ?? string.Empty : string.Empty;
+                string? dl = a.TryGetProperty("browser_download_url", out var d) ? d.GetString() : null;
+                if (string.IsNullOrEmpty(dl) || string.IsNullOrEmpty(name)) continue;
+                if (a.TryGetProperty("state", out var st) && !string.Equals(st.GetString(), "uploaded", StringComparison.OrdinalIgnoreCase)) continue;
+                if (!name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) &&
+                    !name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) continue;
+                bool setup = name.Contains("Setup", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
+                if (assetUrl != null && !setup) continue;
+                assetUrl = dl;
+                assetName = name;
+                if (setup) break;
+            }
+        }
+
+        return new UpdateInfo(tag, version, page, assetUrl, assetName, notes);
+    }
+
     private static (UpdateInfo? Info, string? Error) Publish(UpdateInfo info)
     {
         bool newer = info.Version > Current;
         bool hasFiles = info.AssetUrl != null;
         Available = newer && hasFiles ? info : null;
-        LogService.Info($"Update: installed {CurrentText}, GitHub {info.Tag} ({info.Version}) => {(Available != null ? "new version available" : newer ? "release has no Setup or Portable yet, ignored" : "up to date")}");
+        LogService.Info($"Update: installed {CurrentText}, GitHub {info.Tag} ({info.Version}) => {(Available != null ? "new version available" : newer ? "release has no Windows files, ignored" : "up to date")}");
         if (Available != null) Found?.Invoke(Available);
         return (info, null);
     }
@@ -171,7 +184,7 @@ public static class UpdateService
             string baseUrl = $"https://github.com/{Owner}/{Repo}/releases/download/{Uri.EscapeDataString(tag)}/";
             string? assetUrl = null;
             string assetName = string.Empty;
-            foreach (string name in new[] { $"RCU-Setup-{text}.exe", $"RCU-Portable-{text}.zip" })
+            foreach (string name in new[] { $"RCU-Windows-Setup-{text}.exe", $"RCU-Windows-Portable-{text}.zip", $"RCU-Setup-{text}.exe", $"RCU-Portable-{text}.zip" })
             {
                 using var head = new HttpRequestMessage(HttpMethod.Head, baseUrl + name);
                 using var probe = await client.SendAsync(head, ct).ConfigureAwait(false);

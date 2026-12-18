@@ -59,6 +59,7 @@ public static class TaskbarIdentity
 
     public static void Apply(IntPtr hwnd, Windows.UI.Color accent)
     {
+        if (PackageService.IsPackaged) return;
         try
         {
             string icoPath = WriteIcon(accent);

@@ -7,6 +7,7 @@ public sealed class TuningSettings
     public int? GpuMinMhz { get; set; }
     public int? GpuMaxMhz { get; set; }
     public int? VoltageMv { get; set; }
+    public int? VoltageOffsetMv { get; set; }
     public int? PowerLimitPercent { get; set; }
     public int? VramMaxMhz { get; set; }
     public AdlxMemoryTiming? VramTiming { get; set; }
@@ -16,7 +17,7 @@ public sealed class TuningSettings
     public List<FanCurvePoint>? FanCurve { get; set; }
     public List<VfCurvePoint>? VfStates { get; set; }
 
-    public bool HasValues() => GpuMinMhz != null || GpuMaxMhz != null || VoltageMv != null || PowerLimitPercent != null ||
+    public bool HasValues() => GpuMinMhz != null || GpuMaxMhz != null || VoltageMv != null || VoltageOffsetMv != null || PowerLimitPercent != null ||
         VramMaxMhz != null || VramTiming != null || ZeroRpm != null || FanMinRpm != null || FanTargetRpm != null ||
         FanCurve is { Count: > 0 } || VfStates is { Count: > 0 };
 

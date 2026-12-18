@@ -1,0 +1,44 @@
+name: Windows packages (MSI and MSIX)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  packages:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - uses: microsoft/setup-msbuild@v2
+        with:
+          msbuild-architecture: x64
+
+      - name: Read project version
+        id: ver
+        shell: pwsh
+        run: |
+          [xml]$project = Get-Content RedControlUtility/RedControlUtility.csproj -Raw
+          "version=$($project.SelectSingleNode('/Project/PropertyGroup/Version').InnerText)" >> $env:GITHUB_OUTPUT
+
+      - name: Publish (self-contained)
+        shell: pwsh
+        run: msbuild RedControlUtility/RedControlUtility.csproj /restore /t:Publish /p:Configuration=Release /p:Platform=x64 /p:RcuBuildInstaller=false "/p:PublishDir=$env:GITHUB_WORKSPACE/publish/"
+
+      - name: Build MSI and MSIX
+        shell: pwsh
+        run: ./installer/build-packages.ps1 -Version '${{ steps.ver.outputs.version }}' -Identity '${{ vars.MSIX_IDENTITY || 'Khotyz.RedControlUtility' }}' -Publisher '${{ vars.MSIX_PUBLISHER || 'CN=Khotyz' }}' -PublisherDisplay '${{ vars.MSIX_PUBLISHER_DISPLAY || 'Khotyz' }}'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-packages
+          path: |
+            dist/*.msi
+            dist/*.msix
+          if-no-files-found: error

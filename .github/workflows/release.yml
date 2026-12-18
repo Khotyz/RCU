@@ -10,6 +10,16 @@ on:
       - "[0-9]*"
       - "v*"
   workflow_dispatch:
+    inputs:
+      platforms:
+        description: "Which platforms to release"
+        type: choice
+        default: auto
+        options:
+          - auto
+          - all
+          - windows
+          - linux
 
 permissions:
   contents: write
@@ -18,15 +28,21 @@ jobs:
   check:
     runs-on: ubuntu-latest
     outputs:
-      release: ${{ steps.c.outputs.release }}
+      release: ${{ steps.final.outputs.release }}
+      version: ${{ steps.c.outputs.version }}
+      windows: ${{ steps.p.outputs.windows }}
+      linux: ${{ steps.p.outputs.linux }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Decide if a release is needed
         id: c
         shell: bash
         run: |
           version=$(sed -n 's|.*<Version>\(.*\)</Version>.*|\1|p' RedControlUtility/RedControlUtility.csproj | head -n1)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           if [ "$GITHUB_REF_TYPE" = "tag" ] || [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
             echo "release=true" >> "$GITHUB_OUTPUT"
           elif git ls-remote --exit-code --tags origin "refs/tags/$version" > /dev/null 2>&1; then
@@ -36,10 +52,31 @@ jobs:
             echo "release=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Decide which platforms changed
+        id: p
+        shell: bash
+        run: |
+          force="${{ inputs.platforms }}"
+          if [ -z "$force" ]; then force=auto; fi
+          bash .github/scripts/detect_platforms.sh "${{ steps.c.outputs.version }}" "$force"
+
+      - name: Final decision
+        id: final
+        shell: bash
+        run: |
+          if [ "${{ steps.c.outputs.release }}" = "true" ] && { [ "${{ steps.p.outputs.windows }}" = "true" ] || [ "${{ steps.p.outputs.linux }}" = "true" ]; }; then
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Nothing to publish: no release needed or no Windows or Linux file changed since the previous release."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
     needs: check
-    if: needs.check.outputs.release == 'true'
+    if: needs.check.outputs.release == 'true' && needs.check.outputs.windows == 'true'
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
     steps:
       - uses: actions/checkout@v4
 
@@ -103,40 +140,101 @@ jobs:
           if ($install.ExitCode -ne 0) { exit $install.ExitCode }
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DSourceDir=..\publish" installer\RCU.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (!(Test-Path 'dist/RCU-Setup-${{ steps.ver.outputs.version }}.exe')) { throw 'Expected installer not found.' }
+          if (!(Test-Path 'dist/RCU-Windows-Setup-${{ steps.ver.outputs.version }}.exe')) { throw 'Expected installer not found.' }
 
       - name: Portable zip
         shell: pwsh
-        run: Compress-Archive -Path publish\* -DestinationPath dist\RCU-Portable-${{ steps.ver.outputs.version }}.zip
+        run: Compress-Archive -Path publish\* -DestinationPath dist\RCU-Windows-Portable-${{ steps.ver.outputs.version }}.zip
+
+      - name: Build MSI and MSIX
+        continue-on-error: true
+        shell: pwsh
+        run: ./installer/build-packages.ps1 -Version '${{ steps.ver.outputs.version }}' -Identity '${{ vars.MSIX_IDENTITY || 'Khotyz.RedControlUtility' }}' -Publisher '${{ vars.MSIX_PUBLISHER || 'CN=Khotyz' }}' -PublisherDisplay '${{ vars.MSIX_PUBLISHER_DISPLAY || 'Khotyz' }}'
 
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'workflow_dispatch'
         with:
-          name: RCU-${{ steps.ver.outputs.version }}
+          name: windows
           path: |
-            dist/RCU-Setup-*.exe
-            dist/RCU-Portable-*.zip
+            dist/RCU-Windows-Setup-*.exe
+            dist/RCU-Windows-Portable-*.zip
+            dist/RCU-Windows-*.msi
+            dist/RCU-Windows-*.msix
           if-no-files-found: error
+
+  linux:
+    needs: check
+    if: needs.check.outputs.release == 'true' && needs.check.outputs.linux == 'true'
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Read project version
+        id: ver
+        run: |
+          version=$(sed -n 's|.*<Version>\(.*\)</Version>.*|\1|p' RedControlUtility/RedControlUtility.csproj | head -n1)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Check locales
+        run: |
+          python3 - <<'PY'
+          import json, glob
+          base = set(json.load(open('RedControlUtility/locales/en-US.json', encoding='utf-8')))
+          for f in glob.glob('RedControlUtility/locales/*.json'):
+              keys = set(json.load(open(f, encoding='utf-8')))
+              if keys != base:
+                  raise SystemExit(f + ' differs from en-US.json')
+          PY
+
+      - name: Build packages
+        run: bash linux/packaging/build-linux.sh "${{ steps.ver.outputs.version }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            dist/RCU-Linux-*.deb
+            dist/RCU-Linux-*.AppImage
+            dist/RCU-Linux-Portable-*.tar.gz
+            dist/RCU-Linux-Helper-*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    needs: [check, build, linux]
+    if: ${{ !cancelled() && needs.check.outputs.release == 'true' && needs.build.result != 'failure' && needs.linux.result != 'failure' && (needs.build.result == 'success' || needs.linux.result == 'success') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+
+      - name: List assets
+        run: ls -l assets
+
+      - name: Build release notes
+        run: python3 .github/scripts/release_notes.py CHANGELOG.md release-notes.md --windows "${{ needs.check.outputs.windows }}" --linux "${{ needs.check.outputs.linux }}"
 
       - name: Publish release from tag
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            dist/RCU-Setup-*.exe
-            dist/RCU-Portable-*.zip
-          body_path: CHANGELOG.md
+          files: assets/*
+          body_path: release-notes.md
           generate_release_notes: true
 
       - name: Publish release from commit
-        if: github.ref == 'refs/heads/master' && github.event_name == 'push'
+        if: github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.ver.outputs.version }}
-          name: ${{ steps.ver.outputs.version }}
+          tag_name: ${{ needs.check.outputs.version }}
+          name: ${{ needs.check.outputs.version }}
           target_commitish: ${{ github.sha }}
-          body_path: CHANGELOG.md
+          body_path: release-notes.md
           generate_release_notes: true
-          files: |
-            dist/RCU-Setup-*.exe
-            dist/RCU-Portable-*.zip
+          files: assets/*

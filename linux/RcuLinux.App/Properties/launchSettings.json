@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "RCU demo": {
+      "commandName": "Project",
+      "commandLineArgs": "--demo"
+    }
+  }
+}

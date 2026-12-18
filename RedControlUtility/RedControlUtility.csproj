@@ -1,5 +1,8 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <Company>Khotyz</Company>
+    <Authors>Khotyz</Authors>
+    <Copyright>Copyright (c) Khotyz</Copyright>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
@@ -24,7 +27,7 @@
     <Product>Red Control Utility</Product>
     <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
-    <Version>0.3.11</Version>
+    <Version>0.4.0</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <PublishReadyToRun>false</PublishReadyToRun>
     <SatelliteResourceLanguages>en;en-US;pt;pt-BR;es;es-ES;zh;zh-CN;zh-Hans;zh-Hans-CN</SatelliteResourceLanguages>
@@ -102,5 +105,13 @@
     <Warning Condition="!Exists('$(_RcuIscc)')" Text="Inno Setup (version 7 or 6) was not found, so the installer was not built. Install it from https://jrsoftware.org/isdl.php and publish again." />
     <Exec Condition="Exists('$(_RcuIscc)')"
           Command="&quot;$(_RcuIscc)&quot; &quot;/DSourceDir=$(_RcuPublishPath.TrimEnd('\'))&quot; &quot;$(_RcuSolutionDir)installer\RCU.iss&quot;" />
+  </Target>
+
+  <Target Name="BuildStorePackages" AfterTargets="BuildInstaller" Condition="'$(RcuBuildInstaller)' == 'true' And '$(OS)' == 'Windows_NT' And '$(PublishDir)' != ''">
+    <PropertyGroup>
+      <_RcuSolutionDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..'))\</_RcuSolutionDir>
+    </PropertyGroup>
+    <Exec ContinueOnError="true"
+          Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(_RcuSolutionDir)installer\build-packages.ps1&quot; -Version $(Version) -PublishPath &quot;$(_RcuPublishPath.TrimEnd('\'))&quot;" />
   </Target>
 </Project>

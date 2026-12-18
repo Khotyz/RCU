@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Company>Khotyz</Company>
+    <Authors>Khotyz</Authors>
+    <Copyright>Copyright (c) Khotyz</Copyright>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>rcu-helper</AssemblyName>
+    <RootNamespace>RedControlUtility.Linux.Helper</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Version>0.4.0</Version>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="RedControlUtility.Services.Adlx" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RcuLinux.Core\RcuLinux.Core.csproj" />
+  </ItemGroup>
+</Project>

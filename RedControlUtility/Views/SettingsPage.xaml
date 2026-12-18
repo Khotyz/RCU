@@ -44,7 +44,6 @@
                     <ctl:Banner x:Name="LiveWarnBar" Severity="Warning" IsOpen="True" IsClosable="False" Margin="0,2,0,6" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button Click="ExportAll_Click" rcu:Loc.Key="Settings.ExportAll" rcu:Loc.Tip="Settings.ExportAllTip" />
-                        <Button Click="CheckDriver_Click" rcu:Loc.Key="Settings.CheckDriver" rcu:Loc.Tip="Settings.CheckDriverTip" />
                         <Button Click="ImportAll_Click" rcu:Loc.Key="Settings.ImportAll" rcu:Loc.Tip="Settings.ImportAllTip" />
                     </StackPanel>
                 </StackPanel>
@@ -106,10 +105,13 @@
                 <StackPanel Spacing="4">
                     <TextBlock Style="{StaticResource SectionTitleStyle}" rcu:Loc.Key="Settings.GroupUpdates" />
                     <ToggleSwitch x:Name="AutoUpdateToggle" rcu:Loc.Header="Settings.UpdateAuto" rcu:Loc.Tip="Settings.UpdateAutoTip" Toggled="Toggle_Changed" />
+                    <ToggleSwitch x:Name="DriverCheckToggle" rcu:Loc.Header="Settings.DriverAuto" rcu:Loc.Tip="Settings.DriverAutoTip" Toggled="Toggle_Changed" />
                     <StackPanel Orientation="Horizontal" Spacing="12">
                         <Button x:Name="CheckUpdateButton" Click="CheckUpdate_Click" rcu:Loc.Key="Settings.UpdateCheck" />
+                        <Button Click="CheckDriver_Click" rcu:Loc.Key="Settings.CheckDriver" rcu:Loc.Tip="Settings.CheckDriverTip" />
                         <TextBlock x:Name="VersionText" VerticalAlignment="Center" Opacity="0.7" />
                     </StackPanel>
+                    <TextBlock x:Name="DisclaimerText" rcu:Loc.Key="Settings.Disclaimer" TextWrapping="Wrap" Opacity="0.6" Margin="0,6,0,0" />
                 </StackPanel>
             </Border>
 

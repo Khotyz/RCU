@@ -1,0 +1,15 @@
+post_install() {
+  systemd-sysusers rcu.conf || true
+  systemctl daemon-reload || true
+  systemctl enable --now rcu-helper.service || true
+  echo "Add your user to the rcu group (sudo usermod -aG rcu \$USER), then sign out and back in."
+}
+
+post_upgrade() {
+  systemctl daemon-reload || true
+  systemctl restart rcu-helper.service || true
+}
+
+pre_remove() {
+  systemctl disable --now rcu-helper.service || true
+}

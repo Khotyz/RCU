@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Red Control Utility
+GenericName=GPU control
+Comment=Lightweight GPU monitoring and tuning for AMD Radeon
+Exec=rcu
+Icon=red-control-utility
+Terminal=false
+Categories=System;Settings;HardwareSettings;
+Keywords=gpu;amd;radeon;undervolt;fan;overclock;
+StartupWMClass=rcu

@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Company>Khotyz</Company>
+    <Authors>Khotyz</Authors>
+    <Copyright>Copyright (c) Khotyz</Copyright>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>RedControlUtility</RootNamespace>
+    <AssemblyName>RcuLinux.Core</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Version>0.4.0</Version>
+    <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\RedControlUtility\Models\*.cs" LinkBase="Shared\Models" />
+    <Compile Include="..\..\RedControlUtility\Services\Adlx\AdlxTypes.cs" Link="Shared\AdlxTypes.cs" />
+    <Compile Include="..\..\RedControlUtility\Services\AtomicFile.cs" Link="Shared\AtomicFile.cs" />
+    <Compile Include="..\..\RedControlUtility\Services\AppPaths.cs" Link="Shared\AppPaths.cs" />
+    <Compile Include="..\..\RedControlUtility\Services\LogService.cs" Link="Shared\LogService.cs" />
+    <Compile Include="..\..\RedControlUtility\Services\SettingsService.cs" Link="Shared\SettingsService.cs" />
+    <Compile Include="..\..\RedControlUtility\Services\ProfileManager.cs" Link="Shared\ProfileManager.cs" />
+    <Compile Include="..\..\RedControlUtility\Services\LocalizationService.cs" Link="Shared\LocalizationService.cs" />
+    <Compile Include="..\..\RedControlUtility\Services\ProfileCompatService.cs" Link="Shared\ProfileCompatService.cs" />
+    <Compile Include="..\..\RedControlUtility\Services\MetricsHistory.cs" Link="Shared\MetricsHistory.cs" />
+    <Compile Include="..\..\RedControlUtility\Services\PresetService.cs" Link="Shared\PresetService.cs" />
+    <Compile Include="..\..\RedControlUtility\Services\AppliesLogService.cs" Link="Shared\AppliesLogService.cs" />
+    <Compile Include="..\..\RedControlUtility\Services\GpuArchitectureDetector.cs" Link="Shared\GpuArchitectureDetector.cs" />
+  </ItemGroup>
+</Project>

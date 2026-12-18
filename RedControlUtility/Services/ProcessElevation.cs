@@ -10,7 +10,7 @@ public static class ProcessElevation
 
     public static void Request()
     {
-        if (!IsElevated()) Requested?.Invoke();
+        if (!PackageService.IsPackaged && !IsElevated()) Requested?.Invoke();
     }
 
     public static bool IsElevated()
@@ -28,6 +28,7 @@ public static class ProcessElevation
 
     public static bool RestartElevated()
     {
+        if (PackageService.IsPackaged) return false;
         try
         {
             string? exe = Environment.ProcessPath;

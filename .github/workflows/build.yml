@@ -42,3 +42,17 @@ jobs:
             $diff = Compare-Object $baseline $keys
             if ($diff) { throw "$($f.Name) differs from en-US.json: $($diff.InputObject -join ', ')" }
           }
+
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build Linux projects
+        run: |
+          dotnet build linux/RcuLinux.Helper/RcuLinux.Helper.csproj -c Release
+          dotnet build linux/RcuLinux.App/RcuLinux.App.csproj -c Release

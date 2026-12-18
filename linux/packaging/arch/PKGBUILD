@@ -1,0 +1,25 @@
+pkgname=red-control-utility-bin
+pkgver=0.4.0
+pkgrel=1
+pkgdesc='Lightweight GPU monitoring and tuning for AMD Radeon'
+arch=('x86_64')
+url='https://github.com/Khotyz/RCU'
+license=('GPL-3.0-only')
+depends=('fontconfig' 'libx11' 'libice' 'libsm' 'systemd')
+options=('!strip')
+install=red-control-utility.install
+source=("RCU-Linux-Portable-${pkgver}.tar.gz::https://github.com/Khotyz/RCU/releases/download/${pkgver}/RCU-Linux-Portable-${pkgver}.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+  cd "${srcdir}/red-control-utility"
+  install -d "${pkgdir}/opt" "${pkgdir}/usr/bin" "${pkgdir}/etc/rcu" "${pkgdir}/usr/lib/sysusers.d"
+  install -Dm644 rcu-helper.service "${pkgdir}/usr/lib/systemd/system/rcu-helper.service"
+  install -Dm644 helper.conf "${pkgdir}/etc/rcu/helper.conf"
+  install -Dm644 red-control-utility.desktop "${pkgdir}/usr/share/applications/red-control-utility.desktop"
+  install -Dm644 red-control-utility.png "${pkgdir}/usr/share/icons/hicolor/256x256/apps/red-control-utility.png"
+  echo 'g rcu -' > "${pkgdir}/usr/lib/sysusers.d/rcu.conf"
+  rm -f install-helper.sh uninstall-helper.sh rcu-helper.service helper.conf red-control-utility.desktop
+  cp -a "${srcdir}/red-control-utility" "${pkgdir}/opt/red-control-utility"
+  ln -s /opt/red-control-utility/rcu "${pkgdir}/usr/bin/rcu"
+}

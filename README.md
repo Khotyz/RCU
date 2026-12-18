@@ -5,14 +5,24 @@
 <h1 align="center">Red Control Utility (RCU)</h1>
 
 <p align="center">
-  A small, open-source control panel for AMD Radeon graphics cards on Windows.<br>
+  A small, open-source control panel for AMD Radeon graphics cards on Windows and Linux.<br>
   Unofficial community project, not affiliated with AMD.
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/release-0.3.11-blue" alt="release">
-  <img src="https://img.shields.io/github/license/Khotyz/RCU" alt="license">
-  <img src="https://img.shields.io/github/downloads/Khotyz/RCU/total" alt="downloads">
+  <img src="https://img.shields.io/badge/release-0.4.0-E5252A?style=for-the-badge" alt="release">
+  <img src="https://img.shields.io/github/license/Khotyz/RCU?style=for-the-badge&color=E5252A" alt="license">
+  <img src="https://img.shields.io/github/downloads/Khotyz/RCU/total?style=for-the-badge&color=E5252A" alt="downloads">
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?logo=windows&logoColor=white" alt="Windows">
+  <img src="https://img.shields.io/badge/Linux-amdgpu-FCC624?logo=linux&logoColor=black" alt="Linux">
+  <img src="https://img.shields.io/badge/.NET-8-512BD4?logo=dotnet&logoColor=white" alt=".NET 8">
+  <img src="https://img.shields.io/badge/GPUs-Polaris%20to%20RDNA%204-ED1C24" alt="Polaris to RDNA 4">
+  <img src="https://img.shields.io/badge/telemetry-none-brightgreen" alt="No telemetry">
+  <img src="https://img.shields.io/github/stars/Khotyz/RCU?style=flat&color=gold" alt="stars">
+  <img src="https://img.shields.io/github/last-commit/Khotyz/RCU" alt="last commit">
 </p>
 
 ## What is RCU?
@@ -27,9 +37,11 @@ RCU replaces AMD Software (Adrenalin) for everyday use. Install only the AMD gra
 
 It works with Radeon cards from Polaris (RX 400/500) to RDNA 4, uses very little memory and CPU, and does not need AMD Software to be installed or running.
 
-> **Status:** version 0.3.11, early release. Not every driver and GPU combination behaves the same. If an option does not respond, **Settings → Diagnostics** shows exactly what the driver answered. See [Troubleshooting](#troubleshooting).
+> **Status:** version 0.4.0, early release. Not every driver and GPU combination behaves the same. If an option does not respond, **Settings → Diagnostics** shows exactly what the driver answered. See [Troubleshooting](#troubleshooting).
 
 ## Screenshots
+
+**Windows**
 
 ![Dashboard with live statistics and history](docs/images/dashboard.png)
 
@@ -37,17 +49,83 @@ It works with Radeon cards from Polaris (RX 400/500) to RDNA 4, uses very little
 
 ![Apps page with the global game profile](docs/images/apps.png)
 
+**Linux** (illustrative renderings of the Linux layout with sample values, not captures from a running system)
+
+![Linux dashboard](docs/images/linux-dashboard.png)
+
+![Linux tuning page](docs/images/linux-tuning.png)
+
+![Linux profiles page](docs/images/linux-profiles.png)
+
+**Themes** (the same app on both systems): Dracula, Cyber Green, Crimson Carbon, Arc Cobalt and Light.
+
+<p>
+  <img src="docs/images/theme-dracula.png" width="32%" alt="Dracula theme">
+  <img src="docs/images/theme-cybergreen.png" width="32%" alt="Cyber Green theme">
+  <img src="docs/images/theme-crimson.png" width="32%" alt="Crimson Carbon theme">
+</p>
+<p>
+  <img src="docs/images/theme-cobalt.png" width="32%" alt="Arc Cobalt theme">
+  <img src="docs/images/theme-light.png" width="32%" alt="Light theme">
+</p>
+
 ## Install
 
+### Windows
+
 1. Install the AMD graphics driver. A driver-only install is enough.
-2. Download **`RCU-Setup-<version>.exe`** from [Releases](https://github.com/Khotyz/RCU/releases) and run it. It asks for administrator rights, installs to `C:\Program Files\RCU` by default, and downloads the Microsoft Visual C++ runtime only if your PC does not have it.
+2. Download **`RCU-Windows-Setup-<version>.exe`** from [Releases](https://github.com/Khotyz/RCU/releases) and run it. It asks for administrator rights, installs to `C:\Program Files\RCU` by default, and downloads the Microsoft Visual C++ runtime only if your PC does not have it.
 3. Open **Red Control Utility** from the Start menu. During setup you can choose a desktop shortcut and "Start with Windows".
 
-To update, run the new setup over the old one. The old program files are removed first, so nothing from a previous version is left behind, and your settings are kept. A portable ZIP is attached to each release for testing, but the setup is the supported way to use RCU.
+To update, run the new setup over the old one. The old program files are removed first, so nothing from a previous version is left behind, and your settings are kept. A portable ZIP (`RCU-Windows-Portable-<version>.zip`) is attached to each release for testing, but the setup is the supported way to use RCU.
 
 **Requirements:** Windows 10 version 2004 (build 19041) or newer, 64 bit, and an AMD Radeon card with the AMD display driver installed. Nothing else to install: .NET and the Windows App Runtime are bundled.
 
 Your settings live in `%APPDATA%\RedControlUtility` and the logs in `%LOCALAPPDATA%\RedControlUtility\logs`. Delete those folders to reset everything.
+
+### Linux
+
+RCU for Linux has the same pages and the same look as the Windows app. It talks to the `amdgpu` kernel driver (Mesa stack) through sysfs, so there is nothing to install besides RCU. A small service (`rcu-helper`) runs as root and writes the settings, so the app itself runs as your normal user.
+
+Pick one from [Releases](https://github.com/Khotyz/RCU/releases):
+
+| File | Use it on | Installs the service |
+| --- | --- | --- |
+| `RCU-Linux-<version>-amd64.deb` | Debian, Ubuntu, Mint, Pop!_OS and derivatives | yes, automatically |
+| `RCU-Linux-<version>-x86_64.AppImage` | any distribution | no, see below |
+| `RCU-Linux-Portable-<version>.tar.gz` | any distribution | with `install-helper.sh` |
+| `RCU-Linux-Helper-<version>.tar.gz` | only the service, for the AppImage | with `install-helper.sh` |
+
+Install the .deb with `sudo apt install ./RCU-Linux-<version>-amd64.deb`. For the other files, extract the archive and run `sudo ./install-helper.sh` once. It copies the files to `/opt/red-control-utility`, creates the `rcu` group, adds you to it and enables the `rcu-helper` systemd service. Sign out and back in after that. Use `uninstall-helper.sh` to remove it.
+
+#### Arch Linux, CachyOS and other Arch based systems
+
+From a terminal, using the package recipe in this repository (it downloads the release archive and sets up the service and the `rcu` group):
+
+```
+git clone https://github.com/Khotyz/RCU.git
+cd RCU/linux/packaging/arch
+makepkg -si
+sudo usermod -aG rcu "$USER"
+```
+
+Sign out and back in after that. Or, from the release page, download `RCU-Linux-Portable-<version>.tar.gz`, extract it and run `sudo ./install-helper.sh` inside the folder. To enable tuning, add `options amdgpu ppfeaturemask=0xffffffff` to a file in `/etc/modprobe.d/` and run `sudo mkinitcpio -P`, or add `amdgpu.ppfeaturemask=0xffffffff` to the kernel command line of your boot loader, then reboot.
+
+**Install from a terminal on any distribution:** download the archive from the release page with `curl -LO`, extract it with `tar xf` and run `sudo ./install-helper.sh`.
+
+> **Not tested on Linux yet.** The Linux version follows the documented kernel interfaces and the same methods other Linux GPU tools use, but it has not been run on real hardware so far. Please report what you find.
+
+**Requirements:** a 64 bit distribution with systemd, kernel 5.15 or newer with the `amdgpu` driver, and a Polaris to RDNA 4 card. Sensors work out of the box. Most distributions keep manual tuning disabled, so add `amdgpu.ppfeaturemask=0xffffffff` to the kernel command line and reboot. If the Tuning page says the driver does not expose tuning, that is the reason. **Settings → Show diagnostics** lists what the driver exposes.
+
+Who can use the service is set in `/etc/rcu/helper.conf` (`allowed_groups` and `allowed_users`). By default members of `rcu`, `wheel` and `sudo` can. Settings are in `~/.config/RedControlUtility` and logs in `~/.local/share/RedControlUtility/logs`.
+
+The same command line options work on Linux (`rcu --get-sensors`, `--list-profiles`, `--profile`, `--set-tuning`, `--diagnose`, `--reset`). Games are detected by process name, including Windows games running through a compatibility layer. To also apply the graphics options of a game (threaded OpenGL, vertical sync, anti-lag layer, frame limit), set the launch option of the game to `rcu --launch %command%`.
+
+If the app or the service stops, the fan returns to automatic. After a crash while applying, the saved tuning is skipped on the next start so a bad value cannot lock you out.
+
+On Linux the app only tells you when a newer version is out (a banner and a button to the Releases page, off switch in Settings). Update with your package manager or by installing the new file.
+
+**Not available on Linux:** the Display page (color, scaling and adaptive sync belong to the desktop compositor), the Overlays page, global hotkeys, the Adrenalin import, per-game display settings. The tray icon needs a tray extension on GNOME. RCU is x86_64 only and has no .rpm package yet.
 
 ## What it can control
 
@@ -357,6 +435,8 @@ GPU scaling uses `ADL2_DFP_GPUScalingEnable_Set` through `atiadlxx.dll` when ADL
 
 ## Building from source
 
+The Windows app is described first. For Linux see the end of this section.
+
 Requirements: Visual Studio 2022 with the .NET desktop workload, the Windows App SDK tooling, the Windows SDK and the .NET 8 SDK.
 
 1. Open `RedControlUtility.sln`.
@@ -369,6 +449,12 @@ dotnet publish RedControlUtility -c Release -r win-x64 -p:Platform=x64
 
 The `locales` and `native` folders are copied into the output automatically.
 
+The release workflow also builds an MSI and an MSIX (`installer/msi`, `installer/msix`, `installer/build-packages.ps1`). Set the repository variables `MSIX_IDENTITY`, `MSIX_PUBLISHER` and `MSIX_PUBLISHER_DISPLAY` to the values shown in Partner Center before submitting to the Microsoft Store. Publishing from Visual Studio (Release, folder profile) now also writes the MSI and MSIX to `dist`, next to the setup. To build both by hand, run `./installer/build-packages.ps1 -Version 0.4.0 -Publish` in PowerShell from the repository root (needs Visual Studio and the Windows SDK). The files appear in `dist`. The workflow runs the same script. The MSIX is unsigned. The MSI and MSIX include the Visual C++ runtime and the .NET runtime, so they need nothing else installed. Inside the MSIX the app uses a startup task instead of the registry, turns off its own updater and exposes the `rcu.exe` command; administrator only options stay in the setup and portable builds.
+
+For Linux you only need the .NET 8 SDK. Run `bash linux/packaging/build-linux.sh <version>` on a Linux machine to produce the .deb, the AppImage and the two archives in `dist/`, or build the projects in `linux/` with `dotnet build`. The Linux projects share the models, profile handling and translations with the Windows app.
+
+To preview the Linux interface from Visual Studio on Windows, open `linux/RcuLinux.sln`, set `RcuLinux.App` as the startup project and pick the **RCU demo** launch profile (or run `dotnet run --project linux/RcuLinux.App -- --demo`). Demo mode creates a fake GPU with moving sensor values so every page can be seen. Tuning cannot be applied in this mode because there is no service.
+
 ## Installer and releases
 
 A `Build` workflow (`.github/workflows/build.yml`) compiles the project on every push and pull request and checks that the locale files share the same keys.
@@ -379,11 +465,11 @@ To build the installer locally:
 
 1. In Visual Studio choose **Release | x64**, right-click the **RedControlUtility** project, choose **Publish** and run the included **FolderProfile**.
 2. The publish step trims what the app does not need (unused languages, AI and machine learning components, debug tools) and then compiles `installer/RCU.iss` with **Inno Setup 6.5 or later**. The script also works with Inno Setup 7, and the project looks for version 7 first.
-3. The installer reads `Product` and `Version` from the published executable's metadata, which comes from `RedControlUtility.csproj`. Nothing needs to be edited in the `.iss`. The output is `dist/RCU-Setup-<version>.exe`.
+3. The installer reads `Product` and `Version` from the published executable's metadata, which comes from `RedControlUtility.csproj`. Nothing needs to be edited in the `.iss`. The output is `dist/RCU-Windows-Setup-<version>.exe`.
 
 The package is self-contained and uses solid LZMA2 compression. It includes only the English, Brazilian Portuguese, Spanish and Simplified Chinese resources. The Simplified Chinese setup messages are from [Inno Setup's translation collection](https://github.com/jrsoftware/issrc/blob/is-6_7_4/Files/Languages/Unofficial/ChineseSimplified.isl).
 
-To publish a GitHub release, set `Version` in the project file, then push a matching tag such as `0.2.8` (without a "v"). The release workflow publishes the app, builds the installer and a portable ZIP, and attaches both to the release. The in-app updater compares the latest release tag with the installed version.
+To publish a GitHub release, set `Version` in the project file, then push a matching tag such as `0.2.8` (without a "v"). The release workflow builds only the platforms that changed since the previous release tag. A change under `linux/` (or in a file the Linux build shares with Windows, such as the models and locales) builds the Linux packages. A change in the Windows app or `installer/` builds the Windows files. A version bump alone builds nothing. A release can therefore carry Windows files, Linux files or both, with the same version number, and its notes show a section for each platform. Prefix a line in `CHANGELOG.md` with `Windows:` or `Linux:` to place it in that platform's notes, and leave it unprefixed for changes that apply to both. To add the missing platform to an existing version, run the workflow manually and choose `windows`, `linux` or `all`. Each updater picks the newest release that has files for its own system.
 
 ## Project layout
 
@@ -399,6 +485,11 @@ RedControlUtility/
   locales/           pt-BR.json, en-US.json, es-ES.json, zh-CN.json
   native/            optional RedAdlxHelper.dll
 installer/           Inno Setup script and publish trimming
+linux/
+  RcuLinux.Core/     sysfs GPU backend, tuning and service protocol (shares code with the Windows app)
+  RcuLinux.Helper/   root service that writes the settings
+  RcuLinux.App/      Avalonia app with the same pages and look
+  packaging/         systemd unit, desktop file, .deb, AppImage, archive scripts and Arch PKGBUILD
 ```
 
 ---

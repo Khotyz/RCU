@@ -405,7 +405,7 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            string? exe = Environment.ProcessPath;
+            string? exe = PackageService.ExecutablePath;
             if (!string.IsNullOrEmpty(exe)) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = true, Arguments = "--restarted" });
         }
         catch (Exception ex)

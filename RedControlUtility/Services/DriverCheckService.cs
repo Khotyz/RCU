@@ -107,24 +107,26 @@ public static class DriverCheckService
                 return;
             }
 
-            var arch = App.Hardware.CurrentGpu.Architecture;
+            var gpu = App.Hardware.CurrentGpu;
+            var arch = gpu.Architecture;
+            string key = $"{gpu.DeviceId}|{gpu.Name}";
             var cache = ReadCache();
             string latest, page;
-            if (!force && cache != null && cache.Architecture == arch.ToString() && DateTime.UtcNow - cache.CheckedUtc < CacheAge && cache.Latest.Length > 0)
+            if (!force && cache != null && cache.Architecture == key && DateTime.UtcNow - cache.CheckedUtc < CacheAge && cache.Latest.Length > 0)
             {
                 latest = cache.Latest;
                 page = cache.PageUrl;
             }
             else
             {
-                (latest, page) = await FetchAsync(arch, ct).ConfigureAwait(false);
+                (latest, page) = await FetchAsync(gpu, ct).ConfigureAwait(false);
                 if (latest.Length == 0)
                 {
                     LogService.Warn("Driver check: no version found on the AMD page.");
                     return;
                 }
 
-                WriteCache(new Cache { CheckedUtc = DateTime.UtcNow, Architecture = arch.ToString(), Latest = latest, PageUrl = page });
+                WriteCache(new Cache { CheckedUtc = DateTime.UtcNow, Architecture = key, Latest = latest, PageUrl = page });
             }
 
             LastLatest = latest;
@@ -147,12 +149,41 @@ public static class DriverCheckService
         }
     }
 
-    private static async Task<(string Latest, string Page)> FetchAsync(GpuArchitecture arch, CancellationToken ct)
+    private static async Task<(string Latest, string Page)> FetchAsync(GpuInfo gpu, CancellationToken ct)
     {
-        var (primary, fallback) = Pages(arch);
+        foreach (string rel in ProductPages(gpu))
+        {
+            var exact = await ScanAsync(new[] { rel }, ct).ConfigureAwait(false);
+            if (exact.Latest.Length > 0) return exact;
+        }
+
+        var (primary, fallback) = Pages(gpu.Architecture);
         var found = await ScanAsync(primary, ct).ConfigureAwait(false);
         if (found.Latest.Length == 0 && fallback.Length > 0) found = await ScanAsync(fallback, ct).ConfigureAwait(false);
-        return found;
+        return found.Latest.Length == 0 ? found : (found.Latest, GeneralPage);
+    }
+
+    private static IEnumerable<string> ProductPages(GpuInfo gpu)
+    {
+        string name = Regex.Replace(gpu.Name ?? string.Empty, @"\(.*?\)|™|®", " ");
+        var m = Regex.Match(name, @"\bRX\s*(\d{3,4})\s*(XTX|XT|GRE|M|S)?\b", RegexOptions.IgnoreCase);
+        if (!m.Success) yield break;
+        string num = m.Groups[1].Value;
+        string suffix = m.Groups[2].Value.ToLowerInvariant();
+        string slug = suffix.Length > 0 ? $"{num}-{suffix}" : num;
+        if (num.Length == 4)
+        {
+            if ("5679".IndexOf(num[0]) < 0) yield break;
+            string series = $"radeon-rx/radeon-rx-{num[0]}000-series";
+            string baseSlug = $"amd-radeon-rx-{slug}";
+            yield return $"{series}/{baseSlug}.html";
+            int gb = (gpu.VramMb + 512) / 1024;
+            if (gb > 0) yield return $"{series}/{baseSlug}-{gb}gb.html";
+        }
+        else if (num.Length == 3 && (num[0] == '5' || num[0] == '4'))
+        {
+            yield return $"radeon-600-500-400/radeon-rx-{num[0]}00-series/radeon-rx-{slug}.html";
+        }
     }
 
     private static async Task<(string Latest, string Page)> ScanAsync(string[] pages, CancellationToken ct)

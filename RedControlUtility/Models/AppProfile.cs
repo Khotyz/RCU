@@ -15,6 +15,7 @@ public sealed class AppProfile
     public int? PowerLimitPercent { get; set; }
     public string RunOnStart { get; set; } = string.Empty;
     public string RunOnExit { get; set; } = string.Empty;
+    public Dictionary<string, string> LaunchEnv { get; set; } = new();
 
     public string ExeName => Path.GetFileName(ExecutablePath);
 }

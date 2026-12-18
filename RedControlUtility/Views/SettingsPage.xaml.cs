@@ -115,7 +115,10 @@ public sealed partial class SettingsPage : Page
             IntervalCombo.SelectedIndex = idx < 0 ? 1 : idx;
 
             AutoUpdateToggle.IsOn = S.CheckForUpdates;
+            DriverCheckToggle.IsOn = S.CheckDriverUpdates;
             VersionText.Text = L("Settings.UpdateVersion", UpdateService.CurrentText);
+            CheckUpdateButton.Visibility = PackageService.IsPackaged ? Visibility.Collapsed : Visibility.Visible;
+            AutoUpdateToggle.Visibility = PackageService.IsPackaged ? Visibility.Collapsed : Visibility.Visible;
 
             LiveWarnBar.Title = L("Settings.LiveWarnTitle");
             LiveWarnBar.Message = L("Settings.LiveWarnBanner");
@@ -536,6 +539,7 @@ public sealed partial class SettingsPage : Page
         S.OverheatAlwaysOn = OverheatAlwaysToggle.IsOn;
         RefreshOverheatUi();
         S.CheckForUpdates = AutoUpdateToggle.IsOn;
+        S.CheckDriverUpdates = DriverCheckToggle.IsOn;
         S.StartMinimized = StartMinimizedToggle.IsOn;
 
         if (ReferenceEquals(sender, StartWithWindowsToggle) || ReferenceEquals(sender, StartMinimizedToggle))
