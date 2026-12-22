@@ -31,8 +31,8 @@ public sealed class SparkChart : Control
     public override void Render(DrawingContext context)
     {
         var rect = new Rect(Bounds.Size);
-        context.DrawRectangle(Theme.Surface, new Pen(Theme.Border, 1), rect, 6, 6);
-        var text = new FormattedText(_title, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Typeface.Default, 12, Theme.Muted);
+        context.DrawRectangle(Skin.Surface, new Pen(Skin.Border, 1), rect, 6, 6);
+        var text = new FormattedText(_title, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Typeface.Default, 12, Skin.Muted);
         context.DrawText(text, new Point(10, 6));
         if (_count < 2) return;
         float max = 1;
@@ -51,8 +51,8 @@ public sealed class SparkChart : Control
             }
         }
 
-        context.DrawGeometry(null, new Pen(Theme.Accent, 1.6, lineJoin: PenLineJoin.Round), geo);
-        var last = new FormattedText($"{_data[_count - 1]:0} {_unit}", System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Typeface.Default, 12, Theme.Text);
+        context.DrawGeometry(null, new Pen(Skin.Accent, 1.6, lineJoin: PenLineJoin.Round), geo);
+        var last = new FormattedText($"{_data[_count - 1]:0} {_unit}", System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Typeface.Default, 12, Skin.Text);
         context.DrawText(last, new Point(rect.Width - last.Width - 10, 6));
     }
 

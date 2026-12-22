@@ -40,8 +40,8 @@ public sealed class ProfilesPage : PageBase
 
     private Control Row(StoredProfile e)
     {
-        var title = Ui.Horizontal(8, new TextBlock { Text = e.Profile.ProfileName, FontSize = 14, FontWeight = Avalonia.Media.FontWeight.SemiBold, Foreground = Theme.Text });
-        if (e.Active) title.Children.Add(new TextBlock { Text = UiHelper.L("Profiles.Active"), Foreground = Theme.Accent, VerticalAlignment = VerticalAlignment.Center });
+        var title = Ui.Horizontal(8, new TextBlock { Text = e.Profile.ProfileName, FontSize = 14, FontWeight = Avalonia.Media.FontWeight.SemiBold, Foreground = Skin.Text });
+        if (e.Active) title.Children.Add(new TextBlock { Text = UiHelper.L("Profiles.Active"), Foreground = Skin.Accent, VerticalAlignment = VerticalAlignment.Center });
         var buttons = new List<Control>();
         if (!e.Active) buttons.Add(Ui.Button(UiHelper.L("Profiles.Activate"), () => _ = ActivateAsync(e), true));
         buttons.Add(Ui.Button(UiHelper.L("Profiles.Rename"), () => _ = RenameAsync(e)));

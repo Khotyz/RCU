@@ -99,7 +99,7 @@ public sealed class AppsPage : PageBase
 
         var shaderDirs = ShaderCache.GameDirs(app.Source).ToList();
         var buttons = new List<Control>();
-        var shaderRow = new TextBlock { Foreground = Theme.Muted };
+        var shaderRow = new TextBlock { Foreground = Skin.Muted };
         if (shaderDirs.Count > 0)
         {
             var (files, bytes) = ShaderCache.Measure(shaderDirs);
@@ -126,7 +126,7 @@ public sealed class AppsPage : PageBase
         panel.Children.Add(Ui.Row(UiHelper.L("Apps.ShaderCache"), shaderRow));
         panel.Children.Add(Ui.Wrap(buttons.ToArray()));
 
-        var header = Ui.Stack(2, new TextBlock { Text = app.Name, FontWeight = Avalonia.Media.FontWeight.SemiBold, Foreground = Theme.Text }, Ui.Muted(app.ExecutablePath));
+        var header = Ui.Stack(2, new TextBlock { Text = app.Name, FontWeight = Avalonia.Media.FontWeight.SemiBold, Foreground = Skin.Text }, Ui.Muted(app.ExecutablePath));
         var expander = new Expander { Header = header, Content = panel, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
         return Ui.Card(expander);
     }
@@ -180,7 +180,7 @@ public sealed class AppsPage : PageBase
             list.Children.Add(box);
         }
 
-        var dlg = new Window { Title = UiHelper.L("Apps.GamesTitle"), Width = 520, Height = 560, Background = Theme.Window, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        var dlg = new Window { Title = UiHelper.L("Apps.GamesTitle"), Width = 520, Height = 560, Background = Skin.Window, WindowStartupLocation = WindowStartupLocation.CenterOwner };
         var add = Ui.Button(UiHelper.L("Apps.AddSelected"), () =>
         {
             int n = 0;
@@ -204,7 +204,7 @@ public sealed class AppsPage : PageBase
         dock.Children.Add(bar);
         dock.Children.Add(new ScrollViewer { Content = list });
         dlg.Content = dock;
-        TextBlock.SetForeground(dlg, Theme.Text);
+        dlg.SetValue(TextBlock.ForegroundProperty, Skin.Text);
         if (Dialogs.Owner != null) await dlg.ShowDialog(Dialogs.Owner);
     }
 
@@ -250,7 +250,7 @@ public sealed class AppsPage : PageBase
             return;
         }
 
-        var dlg = new Window { Title = UiHelper.L("Apps.ProcTitle"), Width = 520, Height = 560, Background = Theme.Window, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        var dlg = new Window { Title = UiHelper.L("Apps.ProcTitle"), Width = 520, Height = 560, Background = Skin.Window, WindowStartupLocation = WindowStartupLocation.CenterOwner };
         var filter = new TextBox { Watermark = UiHelper.L("Apps.ProcFilter") };
         var list = new ListBox { ItemsSource = found.Select(f => f.Name).ToList() };
         filter.TextChanged += (_, _) =>
@@ -277,7 +277,7 @@ public sealed class AppsPage : PageBase
         dock.Children.Add(add);
         dock.Children.Add(list);
         dlg.Content = dock;
-        TextBlock.SetForeground(dlg, Theme.Text);
+        dlg.SetValue(TextBlock.ForegroundProperty, Skin.Text);
         if (Dialogs.Owner != null) await dlg.ShowDialog(Dialogs.Owner);
     }
 }

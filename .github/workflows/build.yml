@@ -24,13 +24,8 @@ jobs:
         with:
           dotnet-version: 8.0.x
 
-      - uses: microsoft/setup-msbuild@v2
-        with:
-          msbuild-architecture: x64
-
       - name: Build
-        shell: pwsh
-        run: msbuild RedControlUtility/RedControlUtility.csproj /restore /t:Build /p:Configuration=Release /p:Platform=x64 /p:RcuBuildInstaller=false
+        run: dotnet build windows/RcuWin.App/RcuWin.App.csproj -c Release -p:RcuBuildInstaller=false
 
       - name: Check locales
         shell: pwsh

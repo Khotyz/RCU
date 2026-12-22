@@ -41,8 +41,8 @@ public sealed class FanCurveEditor : Control
     public override void Render(DrawingContext context)
     {
         var r = Plot;
-        context.DrawRectangle(Theme.Surface, new Pen(Theme.Border, 1), r, 4, 4);
-        var grid = new Pen(Theme.Border, 1);
+        context.DrawRectangle(Skin.Surface, new Pen(Skin.Border, 1), r, 4, 4);
+        var grid = new Pen(Skin.Border, 1);
         for (int i = 1; i < 5; i++)
         {
             double y = r.Y + r.Height * i / 5;
@@ -55,9 +55,9 @@ public sealed class FanCurveEditor : Control
         {
             int sp = _speed.Min + (_speed.Max - _speed.Min) * i / 5;
             int t = _temp.Min + (_temp.Max - _temp.Min) * i / 5;
-            var yl = new FormattedText($"{sp}%", System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Typeface.Default, 11, Theme.Muted);
+            var yl = new FormattedText($"{sp}%", System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Typeface.Default, 11, Skin.Muted);
             context.DrawText(yl, new Point(4, r.Bottom - r.Height * i / 5 - 7));
-            var xl = new FormattedText($"{t}°", System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Typeface.Default, 11, Theme.Muted);
+            var xl = new FormattedText($"{t}°", System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Typeface.Default, 11, Skin.Muted);
             context.DrawText(xl, new Point(r.X + r.Width * i / 5 - 8, r.Bottom + 4));
         }
 
@@ -73,11 +73,11 @@ public sealed class FanCurveEditor : Control
             }
         }
 
-        context.DrawGeometry(null, new Pen(Theme.Accent, 2, lineJoin: PenLineJoin.Round), geo);
+        context.DrawGeometry(null, new Pen(Skin.Accent, 2, lineJoin: PenLineJoin.Round), geo);
         for (int i = 0; i < _points.Count; i++)
         {
             var p = ToScreen(_points[i]);
-            context.DrawEllipse(i == _drag ? Theme.Accent : Theme.Window, new Pen(Theme.Accent, 2), p, 6, 6);
+            context.DrawEllipse(i == _drag ? Skin.Accent : Skin.Window, new Pen(Skin.Accent, 2), p, 6, 6);
         }
     }
 

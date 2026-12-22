@@ -1,0 +1,29 @@
+name: Screenshots
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  shots:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Install fonts
+        run: sudo apt-get update && sudo apt-get install -y fontconfig libfontconfig1 libfreetype6 fonts-dejavu-core
+
+      - name: Render the app in demo mode
+        run: dotnet run --project linux/RcuLinux.Shots -c Release -- "${{ github.workspace }}/shots"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shots/*.png
+          if-no-files-found: error

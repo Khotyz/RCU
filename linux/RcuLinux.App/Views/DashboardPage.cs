@@ -42,10 +42,10 @@ public sealed class DashboardPage : PageBase
         var wrap = new WrapPanel();
         foreach (var def in Defs)
         {
-            var value = new TextBlock { Text = "—", FontSize = 22, FontWeight = FontWeight.SemiBold, Foreground = Theme.Text };
-            var unit = new TextBlock { Text = def.Unit, Foreground = Theme.Muted, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 4) };
-            var bar = new ProgressBar { Maximum = 100, Height = 4, Foreground = Theme.Accent };
-            var card = Ui.Card(Ui.Stack(4, new TextBlock { Text = UiHelper.L(def.TitleKey), FontSize = 12, Foreground = Theme.Muted }, Ui.Horizontal(4, value, unit), bar));
+            var value = new TextBlock { Text = "—", FontSize = 22, FontWeight = FontWeight.SemiBold, Foreground = Skin.Text };
+            var unit = new TextBlock { Text = def.Unit, Foreground = Skin.Muted, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 4) };
+            var bar = new ProgressBar { Maximum = 100, Height = 4, Foreground = Skin.Accent };
+            var card = Ui.Card(Ui.Stack(4, new TextBlock { Text = UiHelper.L(def.TitleKey), FontSize = 12, Foreground = Skin.Muted }, Ui.Horizontal(4, value, unit), bar));
             card.Width = 168;
             card.Padding = new Thickness(10, 8);
             card.Margin = new Thickness(0, 0, 8, 8);
@@ -55,7 +55,7 @@ public sealed class DashboardPage : PageBase
 
         root.Children.Add(wrap);
         root.Children.Add(Charts());
-        _active = new TextBlock { Foreground = Theme.Muted, TextWrapping = TextWrapping.Wrap };
+        _active = new TextBlock { Foreground = Skin.Muted, TextWrapping = TextWrapping.Wrap };
         root.Children.Add(Ui.Card(Ui.Stack(4, Ui.Section(UiHelper.L("Dashboard.ActiveApp")), _active)));
         Sensors.Updated += OnUpdated;
         Backend.Watcher.Changed += OnWatcher;
@@ -69,7 +69,7 @@ public sealed class DashboardPage : PageBase
         var gpu = Backend.Gpu;
         if (gpu == null) return Ui.Banner(UiHelper.L("Linux.Gpu.None"), true);
         var info = gpu.Info;
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 24, RowSpacing = 4 };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
         var rows = new List<(string, string)>
         {
             (UiHelper.L("Info.Vram"), info.VramMb > 0 ? $"{info.VramMb} MB {info.VramType}".Trim() : "—"),
@@ -84,6 +84,8 @@ public sealed class DashboardPage : PageBase
             grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
             var k = Ui.Muted(rows[i].Item1);
             var v = Ui.Label(rows[i].Item2);
+            k.Margin = new Thickness(0, 0, 24, 4);
+            v.Margin = new Thickness(0, 0, 0, 4);
             Grid.SetRow(k, i);
             Grid.SetRow(v, i);
             Grid.SetColumn(v, 1);
@@ -93,8 +95,8 @@ public sealed class DashboardPage : PageBase
 
         string arch = info.Architecture == GpuArchitecture.Unknown ? UiHelper.L("Dashboard.ArchUnknown") : info.ArchitectureText;
         return Ui.Card(Ui.Stack(10,
-            new TextBlock { Text = info.Name, FontSize = 18, FontWeight = FontWeight.SemiBold, Foreground = Theme.Text, TextWrapping = TextWrapping.Wrap },
-            new TextBlock { Text = arch, FontSize = 15, Foreground = Theme.Colors.AccentText.ToBrush() },
+            new TextBlock { Text = info.Name, FontSize = 18, FontWeight = FontWeight.SemiBold, Foreground = Skin.Text, TextWrapping = TextWrapping.Wrap },
+            new TextBlock { Text = arch, FontSize = 15, Foreground = Skin.Colors.AccentText.ToBrush() },
             grid));
     }
 
@@ -151,7 +153,7 @@ public sealed class DashboardPage : PageBase
 
     private Control Charts()
     {
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), RowDefinitions = new RowDefinitions("Auto,Auto"), ColumnSpacing = 16, RowSpacing = 10 };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), RowDefinitions = new RowDefinitions("Auto,Auto") };
         var defs = new (int Series, string Key, string Unit)[]
         {
             (MetricsHistory.Usage, "History.Usage", "%"), (MetricsHistory.Temperature, "History.Temp", "°C"),
@@ -160,6 +162,7 @@ public sealed class DashboardPage : PageBase
         for (int i = 0; i < defs.Length; i++)
         {
             var chart = new SparkChart(defs[i].Series, UiHelper.L(defs[i].Key), defs[i].Unit);
+            chart.Margin = new Thickness(i % 2 == 0 ? 0 : 8, i / 2 == 0 ? 0 : 5, i % 2 == 0 ? 8 : 0, i / 2 == 0 ? 5 : 0);
             Grid.SetRow(chart, i / 2);
             Grid.SetColumn(chart, i % 2);
             grid.Children.Add(chart);

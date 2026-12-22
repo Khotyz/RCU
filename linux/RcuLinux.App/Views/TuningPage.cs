@@ -76,7 +76,7 @@ public sealed class TuningPage : PageBase
         if (caps.FanSupported) root.Children.Add(FanCard(caps));
         _loading = false;
 
-        _pending = new TextBlock { Foreground = Theme.Accent, IsVisible = false, Text = UiHelper.L("Common.PendingChanges") };
+        _pending = new TextBlock { Foreground = Skin.Accent, IsVisible = false, Text = UiHelper.L("Common.PendingChanges") };
         root.Children.Add(_pending);
         root.Children.Add(Ui.Horizontal(8,
             Ui.Button(UiHelper.L("Common.Apply"), () => _ = ApplyAsync(), true, UiHelper.L("Common.ApplyTip")),
@@ -216,7 +216,7 @@ public sealed class TuningPage : PageBase
         if (_confirm == null) return;
         _revertTimer?.Stop();
         _left = 15;
-        var text = new TextBlock { Text = UiHelper.L("Safe.Text", _left), Foreground = Theme.Text, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+        var text = new TextBlock { Text = UiHelper.L("Safe.Text", _left), Foreground = Skin.Text, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
         var keep = Ui.Button(UiHelper.L("Common.Ok"), () => FinishRevert(false), true);
         var revert = Ui.Button(UiHelper.L("Safe.Revert"), () => FinishRevert(true));
         _confirm.Children.Clear();

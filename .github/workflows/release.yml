@@ -5,7 +5,7 @@ on:
     branches:
       - master
     paths:
-      - "RedControlUtility/RedControlUtility.csproj"
+      - "windows/RcuWin.App/RcuWin.App.csproj"
     tags:
       - "[0-9]*"
       - "v*"
@@ -41,7 +41,7 @@ jobs:
         id: c
         shell: bash
         run: |
-          version=$(sed -n 's|.*<Version>\(.*\)</Version>.*|\1|p' RedControlUtility/RedControlUtility.csproj | head -n1)
+          version=$(sed -n 's|.*<Version>\(.*\)</Version>.*|\1|p' windows/RcuWin.App/RcuWin.App.csproj | head -n1)
           echo "version=$version" >> "$GITHUB_OUTPUT"
           if [ "$GITHUB_REF_TYPE" = "tag" ] || [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
             echo "release=true" >> "$GITHUB_OUTPUT"
@@ -84,15 +84,11 @@ jobs:
         with:
           dotnet-version: 8.0.x
 
-      - uses: microsoft/setup-msbuild@v2
-        with:
-          msbuild-architecture: x64
-
       - name: Read project version
         id: ver
         shell: pwsh
         run: |
-          [xml]$project = Get-Content RedControlUtility/RedControlUtility.csproj -Raw
+          [xml]$project = Get-Content windows/RcuWin.App/RcuWin.App.csproj -Raw
           $version = $project.SelectSingleNode('/Project/PropertyGroup/Version').InnerText
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and ($env:GITHUB_REF_NAME -creplace '^v', '') -ne $version) {
             throw "Release tag $env:GITHUB_REF_NAME does not match project version $version."
@@ -106,12 +102,12 @@ jobs:
 
       - name: Publish (self-contained)
         shell: pwsh
-        run: msbuild RedControlUtility/RedControlUtility.csproj /restore /t:Publish /p:Configuration=Release /p:Platform=x64 /p:RcuBuildInstaller=false "/p:PublishDir=$env:GITHUB_WORKSPACE/publish/"
+        run: dotnet publish windows/RcuWin.App/RcuWin.App.csproj -c Release -p:RcuBuildInstaller=false -o "$env:GITHUB_WORKSPACE/publish"
 
       - name: Verify published files
         shell: pwsh
         run: |
-          [xml]$project = Get-Content RedControlUtility/RedControlUtility.csproj -Raw
+          [xml]$project = Get-Content windows/RcuWin.App/RcuWin.App.csproj -Raw
           $allowedCultures = $project.SelectSingleNode('/Project/PropertyGroup/SatelliteResourceLanguages').InnerText.Split(';')
           $unexpected = Get-ChildItem publish -Directory | Where-Object {
             $_.Name -match '^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$' -and $_.Name -notin $allowedCultures
@@ -144,7 +140,19 @@ jobs:
 
       - name: Portable zip
         shell: pwsh
-        run: Compress-Archive -Path publish\* -DestinationPath dist\RCU-Windows-Portable-${{ steps.ver.outputs.version }}.zip
+        run: |
+          $stage = Join-Path $env:RUNNER_TEMP 'portable'
+          if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          Copy-Item -Recurse -Force publish\* $stage
+          foreach ($name in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_2.dll', 'concrt140.dll') {
+            $source = Join-Path $env:SystemRoot "System32\$name"
+            if (-not (Test-Path (Join-Path $stage $name)) -and (Test-Path $source)) { Copy-Item $source $stage }
+          }
+          foreach ($name in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') {
+            if (-not (Test-Path (Join-Path $stage $name))) { throw "$name is missing from the portable build." }
+          }
+          Compress-Archive -Path "$stage\*" -DestinationPath dist\RCU-Windows-Portable-${{ steps.ver.outputs.version }}.zip
 
       - name: Build MSI and MSIX
         continue-on-error: true
@@ -175,7 +183,7 @@ jobs:
       - name: Read project version
         id: ver
         run: |
-          version=$(sed -n 's|.*<Version>\(.*\)</Version>.*|\1|p' RedControlUtility/RedControlUtility.csproj | head -n1)
+          version=$(sed -n 's|.*<Version>\(.*\)</Version>.*|\1|p' windows/RcuWin.App/RcuWin.App.csproj | head -n1)
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Check locales

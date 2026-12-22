@@ -79,7 +79,7 @@ It works with Radeon cards from Polaris (RX 400/500) to RDNA 4, uses very little
 
 To update, run the new setup over the old one. The old program files are removed first, so nothing from a previous version is left behind, and your settings are kept. A portable ZIP (`RCU-Windows-Portable-<version>.zip`) is attached to each release for testing, but the setup is the supported way to use RCU.
 
-**Requirements:** Windows 10 version 2004 (build 19041) or newer, 64 bit, and an AMD Radeon card with the AMD display driver installed. Nothing else to install: .NET and the Windows App Runtime are bundled.
+**Requirements:** Windows 10 version 2004 (build 19041) or newer, 64 bit, and an AMD Radeon card with the AMD display driver installed. Nothing else to install: .NET is bundled.
 
 Your settings live in `%APPDATA%\RedControlUtility` and the logs in `%LOCALAPPDATA%\RedControlUtility\logs`. Delete those folders to reset everything.
 
@@ -403,7 +403,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) to report a problem or send a change, and
 
 ## Credits
 
-- [Windows App SDK](https://github.com/microsoft/WindowsAppSDK) and the AMD ADLX and ADL public SDKs for the interface and the driver calls.
+- [Avalonia](https://avaloniaui.net) for the interface on Windows and Linux, with its Fluent theme and the [Inter](https://rsms.me/inter/) font.
+- [SkiaSharp](https://github.com/mono/SkiaSharp) and [HarfBuzz](https://harfbuzz.github.io) (through Avalonia) for drawing and text.
+- [.NET](https://dotnet.microsoft.com), bundled with the app.
+- The AMD ADLX and ADL public SDKs for the driver calls on Windows, and the `amdgpu` sysfs interface on Linux.
+- [Inno Setup](https://jrsoftware.org/isinfo.php) for the Windows setup and [WiX Toolset](https://wixtoolset.org) for the MSI.
 
 ## License and disclaimer
 
@@ -437,19 +441,19 @@ GPU scaling uses `ADL2_DFP_GPUScalingEnable_Set` through `atiadlxx.dll` when ADL
 
 The Windows app is described first. For Linux see the end of this section.
 
-Requirements: Visual Studio 2022 with the .NET desktop workload, the Windows App SDK tooling, the Windows SDK and the .NET 8 SDK.
+Requirements: Visual Studio 2022 with the .NET desktop workload, the Windows SDK and the .NET 8 SDK.
 
 1. Open `RedControlUtility.sln`.
-2. Set the platform to **x64** and the configuration to **Release**. Debug works but uses the Visual Studio debug runtime and much more memory.
+2. Set the configuration to **Release**. Debug works but uses the Visual Studio debug runtime and much more memory.
 3. Build, or run from a terminal:
 
 ```
-dotnet publish RedControlUtility -c Release -r win-x64 -p:Platform=x64
+dotnet publish windows/RcuWin.App -c Release
 ```
 
 The `locales` and `native` folders are copied into the output automatically.
 
-The release workflow also builds an MSI and an MSIX (`installer/msi`, `installer/msix`, `installer/build-packages.ps1`). Set the repository variables `MSIX_IDENTITY`, `MSIX_PUBLISHER` and `MSIX_PUBLISHER_DISPLAY` to the values shown in Partner Center before submitting to the Microsoft Store. Publishing from Visual Studio (Release, folder profile) now also writes the MSI and MSIX to `dist`, next to the setup. To build both by hand, run `./installer/build-packages.ps1 -Version 0.4.0 -Publish` in PowerShell from the repository root (needs Visual Studio and the Windows SDK). The files appear in `dist`. The workflow runs the same script. The MSIX is unsigned. The MSI and MSIX include the Visual C++ runtime and the .NET runtime, so they need nothing else installed. Inside the MSIX the app uses a startup task instead of the registry, turns off its own updater and exposes the `rcu.exe` command; administrator only options stay in the setup and portable builds.
+The release workflow also builds an MSI and an MSIX (`installer/msi`, `installer/msix`, `installer/build-packages.ps1`). Set the repository variables `MSIX_IDENTITY`, `MSIX_PUBLISHER` and `MSIX_PUBLISHER_DISPLAY` to the values shown in Partner Center before submitting to the Microsoft Store. Publishing from Visual Studio (Release, folder profile) now also writes the MSI and MSIX to `dist`, next to the setup. To build both by hand, run `./installer/build-packages.ps1 -Version 0.4.0 -Publish` in PowerShell from the repository root (needs the .NET 8 SDK and the Windows SDK). The files appear in `dist`. The workflow runs the same script. The MSIX is unsigned. The MSI and MSIX include the Visual C++ runtime and the .NET runtime, so they need nothing else installed. Inside the MSIX the app uses a startup task instead of the registry, turns off its own updater and exposes the `rcu.exe` command; administrator only options stay in the setup and portable builds.
 
 For Linux you only need the .NET 8 SDK. Run `bash linux/packaging/build-linux.sh <version>` on a Linux machine to produce the .deb, the AppImage and the two archives in `dist/`, or build the projects in `linux/` with `dotnet build`. The Linux projects share the models, profile handling and translations with the Windows app.
 
@@ -463,9 +467,9 @@ The installer is an Inno Setup script in `installer/RCU.iss`. It installs to `C:
 
 To build the installer locally:
 
-1. In Visual Studio choose **Release | x64**, right-click the **RedControlUtility** project, choose **Publish** and run the included **FolderProfile**.
+1. In Visual Studio choose **Release**, right-click the **Red Control Utility** project, choose **Publish** and run the included **FolderProfile**.
 2. The publish step trims what the app does not need (unused languages, AI and machine learning components, debug tools) and then compiles `installer/RCU.iss` with **Inno Setup 6.5 or later**. The script also works with Inno Setup 7, and the project looks for version 7 first.
-3. The installer reads `Product` and `Version` from the published executable's metadata, which comes from `RedControlUtility.csproj`. Nothing needs to be edited in the `.iss`. The output is `dist/RCU-Windows-Setup-<version>.exe`.
+3. The installer reads `Product` and `Version` from the published executable's metadata, which comes from `windows/RcuWin.App/RcuWin.App.csproj`. Nothing needs to be edited in the `.iss`. The output is `dist/RCU-Windows-Setup-<version>.exe`.
 
 The package is self-contained and uses solid LZMA2 compression. It includes only the English, Brazilian Portuguese, Spanish and Simplified Chinese resources. The Simplified Chinese setup messages are from [Inno Setup's translation collection](https://github.com/jrsoftware/issrc/blob/is-6_7_4/Files/Languages/Unofficial/ChineseSimplified.isl).
 
@@ -474,16 +478,17 @@ To publish a GitHub release, set `Version` in the project file, then push a matc
 ## Project layout
 
 ```
-RedControlUtility/
+RedControlUtility/   code and data shared by Windows and Linux
   Models/            settings and profile models
   Services/          hardware facade
     Adlx/            ADLX interop (vtable calls), sessions for 3D, display and tuning
     Adl/             ADL fallbacks (Overdrive N, GPU scaling, FSR override, sensors)
-    *.cs             profiles, sensors, overlay, tray, updates, stability watchdog
-  Views/             WinUI pages (Dashboard, Display, Apps, Overlay, Tuning, Profiles, Settings)
-  Controls/          interactive charts and layout helpers
+    *.cs             profiles, sensors, overlay, updates, stability watchdog
   locales/           pt-BR.json, en-US.json, es-ES.json, zh-CN.json
   native/            optional RedAdlxHelper.dll
+windows/
+  RcuWin.Core/       Windows services and shims around the shared code
+  RcuWin.App/        Avalonia app (Dashboard, Display, Apps, Overlays, Tuning, Profiles, Settings)
 installer/           Inno Setup script and publish trimming
 linux/
   RcuLinux.Core/     sysfs GPU backend, tuning and service protocol (shares code with the Windows app)

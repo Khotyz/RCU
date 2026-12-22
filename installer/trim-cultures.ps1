@@ -60,7 +60,7 @@ if ($null -ne $json -and $removed.Count -gt 0) {
     Write-Host ('Updated RedControlUtility.deps.json ({0} entries removed)' -f $dropped)
 }
 
-foreach ($required in 'RedControlUtility.exe', 'RedControlUtility.dll', 'coreclr.dll', 'hostfxr.dll', 'hostpolicy.dll', 'Microsoft.WinUI.dll', 'Microsoft.ui.xaml.dll', 'Microsoft.WindowsAppRuntime.dll') {
+foreach ($required in 'RedControlUtility.exe', 'RedControlUtility.dll', 'coreclr.dll', 'hostfxr.dll', 'hostpolicy.dll', 'Avalonia.Base.dll', 'Avalonia.Controls.dll', 'libSkiaSharp.dll') {
     if (-not (Test-Path -LiteralPath (Join-Path $Path $required))) { Write-Warning "Required file missing after trimming: $required" }
 }
 

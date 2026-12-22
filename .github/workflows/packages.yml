@@ -16,20 +16,16 @@ jobs:
         with:
           dotnet-version: 8.0.x
 
-      - uses: microsoft/setup-msbuild@v2
-        with:
-          msbuild-architecture: x64
-
       - name: Read project version
         id: ver
         shell: pwsh
         run: |
-          [xml]$project = Get-Content RedControlUtility/RedControlUtility.csproj -Raw
+          [xml]$project = Get-Content windows/RcuWin.App/RcuWin.App.csproj -Raw
           "version=$($project.SelectSingleNode('/Project/PropertyGroup/Version').InnerText)" >> $env:GITHUB_OUTPUT
 
       - name: Publish (self-contained)
         shell: pwsh
-        run: msbuild RedControlUtility/RedControlUtility.csproj /restore /t:Publish /p:Configuration=Release /p:Platform=x64 /p:RcuBuildInstaller=false "/p:PublishDir=$env:GITHUB_WORKSPACE/publish/"
+        run: dotnet publish windows/RcuWin.App/RcuWin.App.csproj -c Release -p:RcuBuildInstaller=false -o "$env:GITHUB_WORKSPACE/publish"
 
       - name: Build MSI and MSIX
         shell: pwsh

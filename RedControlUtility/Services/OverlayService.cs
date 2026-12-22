@@ -57,10 +57,13 @@ public sealed class OverlayService : IDisposable
     [DllImport("user32.dll")] private static extern uint GetDpiForSystem();
     [DllImport("user32.dll")] private static extern IntPtr BeginPaint(IntPtr h, out PAINTSTRUCT ps);
     [DllImport("user32.dll")] private static extern bool EndPaint(IntPtr h, ref PAINTSTRUCT ps);
+    [DllImport("user32.dll")] private static extern int FrameRect(IntPtr dc, ref RECT r, IntPtr brush);
     [DllImport("user32.dll")] private static extern int FillRect(IntPtr dc, ref RECT r, IntPtr brush);
     [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr h);
     [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr h, IntPtr dc);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetModuleHandleW(string? name);
+    [DllImport("gdi32.dll")] private static extern bool RoundRect(IntPtr dc, int l, int t, int r, int b, int w, int h);
+    [DllImport("gdi32.dll")] private static extern IntPtr CreatePen(int style, int width, uint color);
     [DllImport("gdi32.dll")] private static extern IntPtr CreateSolidBrush(uint color);
     [DllImport("gdi32.dll")] private static extern IntPtr CreateRoundRectRgn(int l, int t, int r, int b, int w, int h);
     [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr CreateFontW(int h, int w, int esc, int ori, int weight, uint italic, uint underline, uint strike, uint charset, uint outPrec, uint clipPrec, uint quality, uint pitch, string face);
@@ -205,14 +208,19 @@ public sealed class OverlayService : IDisposable
         FillRect(hdc, ref all, bg);
         DeleteObject(bg);
 
-        var bar = new RECT { L = 0, T = 0, R = _w, B = Math.Max(2, (int)(3 * _scale)) };
-        IntPtr ab = CreateSolidBrush(Accent);
-        FillRect(hdc, ref bar, ab);
-        DeleteObject(ab);
+        IntPtr pen = CreatePen(0, 1, Of(ThemeService.Colors.ControlBorder));
+        IntPtr oldP = SelectObject(hdc, pen);
+        IntPtr oldB = SelectObject(hdc, GetStockObject(5));
+        int d = (int)(16 * _scale);
+        RoundRect(hdc, 0, 0, _w, _h, d, d);
+        SelectObject(hdc, oldB);
+        SelectObject(hdc, oldP);
+        DeleteObject(pen);
 
         SetBkMode(hdc, 1  );
         IntPtr old = SelectObject(hdc, _fontTitle);
         SetTextColor(hdc, Text);
+        SetTextColor(hdc, Accent);
         TextOutW(hdc, _pad, _pad, _title, _title.Length);
 
         SelectObject(hdc, _font);

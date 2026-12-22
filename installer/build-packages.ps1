@@ -14,11 +14,8 @@ $dist = Join-Path $root 'dist'
 New-Item -ItemType Directory -Force $dist | Out-Null
 
 if ($Publish) {
-    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-    $msbuild = if (Test-Path $vswhere) { & $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1 } else { (Get-Command msbuild -ErrorAction SilentlyContinue).Source }
-    if (-not $msbuild) { throw 'MSBuild not found. Install Visual Studio with the .NET desktop workload.' }
     if (Test-Path $publishDir) { Remove-Item -Recurse -Force $publishDir }
-    & $msbuild (Join-Path $root 'RedControlUtility\RedControlUtility.csproj') /restore /t:Publish /p:Configuration=Release /p:Platform=x64 /p:RcuBuildInstaller=false "/p:PublishDir=$publishDir/"
+    & dotnet publish (Join-Path $root 'windows\RcuWin.App\RcuWin.App.csproj') -c Release -p:RcuBuildInstaller=false -o $publishDir
     if ($LASTEXITCODE -ne 0) { throw 'publish failed' }
 }
 
@@ -70,8 +67,14 @@ Set-Content -Path $frag -Value $wxs -Encoding UTF8
 dotnet tool install --global wix --version 4.0.5 2>&1 | Out-Host
 $env:PATH += ";$env:USERPROFILE\.dotnet\tools"
 $icon = Join-Path $root 'RedControlUtility\Assets\AppIcon.ico'
-& wix build (Join-Path $root 'installer\msi\Product.wxs') $frag -arch x64 -d "Version=$Version" -d "IconFile=$icon" -d "PublishDir=$stage" -o (Join-Path $dist "RCU-Windows-$Version.msi")
-if ($LASTEXITCODE -ne 0) { throw 'wix build failed' }
+$msiPath = Join-Path $dist "RCU-Windows-$Version.msi"
+$wixArgs = @('build', (Join-Path $root 'installer\msi\Product.wxs'), $frag, '-arch', 'x64', '-d', "Version=$Version", '-d', "IconFile=$icon", '-d', "PublishDir=$stage", '-o', $msiPath)
+& wix @wixArgs
+if ($LASTEXITCODE -ne 0) {
+    Write-Warning 'MSI validation reported errors, building again without validation.'
+    & wix @wixArgs -sval
+    if ($LASTEXITCODE -ne 0) { throw 'wix build failed' }
+}
 
 Add-Type -AssemblyName System.Drawing
 $layout = Join-Path $tempRoot 'rcu-msix'

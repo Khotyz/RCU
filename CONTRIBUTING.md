@@ -8,7 +8,7 @@ Open an issue and choose the matching form. The most useful thing you can attach
 
 ## Building
 
-See [Building from source](README.md#building-from-source). Visual Studio 2022 with the .NET desktop workload, the Windows App SDK tooling, the Windows SDK and the .NET 8 SDK are required. Build with platform **x64** and configuration **Release**.
+See [Building from source](README.md#building-from-source). Visual Studio 2022 with the .NET desktop workload, the Windows SDK and the .NET 8 SDK are required. Build with configuration **Release**.
 
 ## Rules for code
 
@@ -25,7 +25,7 @@ See [Building from source](README.md#building-from-source). Visual Studio 2022 w
 2. Make the change and build it in Release x64.
 3. Describe what changed and which GPU and driver you tested on.
 
-Pull requests are checked by the Build workflow. A change to `RedControlUtility.csproj` that raises the version starts a release when it reaches `master`, so version bumps are made by the maintainer.
+Pull requests are checked by the Build workflow. A change to `windows/RcuWin.App/RcuWin.App.csproj` that raises the version starts a release when it reaches `master`, so version bumps are made by the maintainer.
 
 ## License
 

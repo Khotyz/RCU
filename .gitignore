@@ -12,3 +12,4 @@ dist/
 *.msix
 *.pdb
 Setup*.exe
+linux/shots/

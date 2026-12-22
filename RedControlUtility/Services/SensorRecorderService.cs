@@ -11,6 +11,11 @@ public static class SensorRecorderService
     private static DateTime _started;
     private static long _rows;
     private static CancellationTokenSource? _cts;
+    private static string _path = string.Empty;
+    private static readonly List<SensorSample> Samples = new();
+    private const int MaxSamples = 200000;
+
+    public static string? LastReportPath { get; private set; }
 
     public static event Action? StateChanged;
 
@@ -46,10 +51,13 @@ public static class SensorRecorderService
             try
             {
                 var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.Read);
-                _writer = new StreamWriter(stream, new UTF8Encoding(false)) { AutoFlush = true };
-                _writer.WriteLine("time,gpu_usage_percent,gpu_clock_mhz,vram_clock_mhz,temp_edge_c,temp_hotspot_c,temp_memory_c,power_w,board_power_w,fan_rpm,fan_duty_percent,vram_used_mb,voltage_mv");
+                _writer = new StreamWriter(stream, new UTF8Encoding(true)) { AutoFlush = true };
+                _writer.WriteLine(string.Join(Sep, "time", "gpu_usage_percent", "gpu_clock_mhz", "vram_clock_mhz", "temp_edge_c", "temp_hotspot_c", "temp_memory_c", "power_w", "board_power_w", "fan_rpm", "fan_duty_percent", "vram_used_mb", "voltage_mv"));
                 _started = DateTime.Now;
                 _rows = 0;
+                _path = path;
+                Samples.Clear();
+                LastReportPath = null;
             }
             catch (Exception ex)
             {
@@ -87,6 +95,19 @@ public static class SensorRecorderService
             _writer = null;
         }
 
+        string gpu = "AMD Radeon GPU";
+        try
+        {
+            gpu = App.Hardware.CurrentGpu.Name;
+        }
+        catch
+        {
+        }
+
+        List<SensorSample> copy;
+        lock (Gate) copy = Samples.ToList();
+        LastReportPath = SensorReportService.Write(_path, copy, gpu);
+        lock (Gate) Samples.Clear();
         StateChanged?.Invoke();
     }
 
@@ -121,11 +142,13 @@ public static class SensorRecorderService
             if (_writer == null) return;
             try
             {
-                _writer.WriteLine(string.Join(',',
+                _writer.WriteLine(string.Join(Sep,
                     s.Timestamp.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture),
                     F(s.GpuUsage), F(s.GpuClockMhz), F(s.VramClockMhz), F(s.TempEdgeC), F(s.TempHotspotC), F(s.TempMemoryC),
                     F(s.PowerW), F(s.BoardPowerW), F(s.FanRpm), F(s.FanDutyPercent), F(s.VramUsedMb), F(s.VoltageMv)));
                 _rows++;
+                if (Samples.Count < MaxSamples)
+                    Samples.Add(new SensorSample { Time = s.Timestamp, Values = new double?[] { s.GpuUsage, s.GpuClockMhz, s.VramClockMhz, s.TempEdgeC, s.TempHotspotC, s.TempMemoryC, s.PowerW, s.BoardPowerW, s.FanRpm, s.FanDutyPercent, s.VramUsedMb, s.VoltageMv } });
             }
             catch (Exception ex)
             {
@@ -134,7 +157,18 @@ public static class SensorRecorderService
         }
     }
 
-    private static string F(double? v) => v?.ToString("0.##", CultureInfo.InvariantCulture) ?? string.Empty;
+    private static string Sep
+    {
+        get
+        {
+            string s = CultureInfo.CurrentCulture.TextInfo.ListSeparator;
+            return string.IsNullOrEmpty(s) ? "," : s;
+        }
+    }
 
-    private static string F(int? v) => v?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+    private static CultureInfo Num => Sep == "," ? CultureInfo.InvariantCulture : CultureInfo.CurrentCulture;
+
+    private static string F(double? v) => v?.ToString("0.##", Num) ?? string.Empty;
+
+    private static string F(int? v) => v?.ToString(Num) ?? string.Empty;
 }

@@ -1,4 +1,10 @@
 ### New
+• Windows: the whole app was rebuilt on Avalonia, the same interface framework used on Linux, so both systems share one design and one set of pages. Every function of the previous version is kept, the colors follow the active theme everywhere, and memory use stays low. The setup, portable ZIP, MSI and MSIX all ship this app.
+• Windows: the in game overlays now match the app cards, with a themed border and rounded corners.
+• Windows: the tray menu lists profiles in a submenu only when there is more than one, and marks the active one.
+• Windows: Windows App SDK is no longer needed. The app is built with Avalonia, SkiaSharp and .NET, which are bundled.
+• Sensor recordings now also produce a readable HTML report with summary table and charts, and the CSV opens correctly in spreadsheets of every region.
+• Windows: voltage and frequency curve charts, fan curve editor with zero RPM zone and manual points, per-app profiles page and undo with Ctrl+Z.
 • Linux: RCU for Linux. The same app with the same pages, themes and look, for AMD Radeon cards on the amdgpu driver (Mesa stack). Live sensors, GPU clocks, voltage offset, VRAM clock, power limit, fan curve with zero RPM, quick presets, profiles, per-app profiles and the history charts all work on Linux. A small root service applies the settings so the app runs as your normal user.
 • Linux packages: .deb (installs and starts the service), AppImage, a portable tar.gz, a service-only tar.gz and a PKGBUILD for Arch and CachyOS. Windows files now have "Windows" in their names.
 • Linux per-game profiles: games are found by process name, including Windows games through a compatibility layer, with power limit, run on start, run on exit, threaded OpenGL, vertical sync off, anti-lag layer and frame limit options. Games are added from a Steam library scan, a file or a running process, and shader caches can be cleared.

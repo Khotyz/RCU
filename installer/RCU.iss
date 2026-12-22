@@ -1,6 +1,6 @@
 ﻿#define AppExe "RedControlUtility.exe"
 #ifndef SourceDir
-  #define SourceDir "..\RedControlUtility\bin\x64\Release\net8.0-windows10.0.19041.0\publish"
+  #define SourceDir "..\publish"
 #endif
 #if Pos(":", SourceDir) > 0
   #define PublishPath AddBackslash(SourceDir)

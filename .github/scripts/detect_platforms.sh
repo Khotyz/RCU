@@ -4,7 +4,7 @@ set -euo pipefail
 version="$1"
 force="${2:-auto}"
 
-csproj="RedControlUtility/RedControlUtility.csproj"
+csproj="windows/RcuWin.App/RcuWin.App.csproj"
 windows=false
 linux=false
 reason=""
@@ -32,7 +32,7 @@ case "$force" in
           linux/*) linux=true ;;
         esac
         case "$f" in
-          installer/*) windows=true ;;
+          installer/*|windows/*) windows=true ;;
           "$csproj")
             if git diff -U0 "$prev" HEAD -- "$csproj" | grep -E '^[+-] ' | grep -vqE '<Version>'; then windows=true; fi
             ;;

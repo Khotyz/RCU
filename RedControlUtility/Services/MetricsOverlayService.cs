@@ -105,6 +105,7 @@ public sealed class MetricsOverlayService : IDisposable
     [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr h);
     [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr h, IntPtr dc);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetModuleHandleW(string? name);
+    [DllImport("gdi32.dll")] private static extern bool RoundRect(IntPtr dc, int l, int t, int r, int b, int w, int h);
     [DllImport("gdi32.dll")] private static extern IntPtr CreateSolidBrush(uint color);
     [DllImport("gdi32.dll")] private static extern IntPtr CreatePen(int style, int width, uint color);
     [DllImport("gdi32.dll")] private static extern IntPtr CreateRoundRectRgn(int l, int t, int r, int b, int w, int h);
@@ -332,7 +333,7 @@ public sealed class MetricsOverlayService : IDisposable
         }
     }
 
-    private int Radius() => Math.Min((int)(14 * _scale), _h / 2);
+    private int Radius() => Math.Min((int)(16 * _scale), _h);
 
     private bool CreateWindow()
     {
@@ -632,7 +633,14 @@ public sealed class MetricsOverlayService : IDisposable
         uint fillC = Of(Mix(c.Surface, c.AccentText, 0.32));
 
         Fill(dc, new RECT { L = 0, T = 0, R = _w, B = _h }, bgC);
-        Fill(dc, new RECT { L = 0, T = 0, R = _w, B = Math.Max(2, (int)(3 * _scale)) }, accC);
+        IntPtr outerPen = CreatePen(0, 1, frameC);
+        IntPtr oldOuterPen = SelectObject(dc, outerPen);
+        IntPtr oldOuterBrush = SelectObject(dc, GetStockObject(5));
+        int rr = Radius();
+        RoundRect(dc, 0, 0, _w, _h, rr, rr);
+        SelectObject(dc, oldOuterBrush);
+        SelectObject(dc, oldOuterPen);
+        DeleteObject(outerPen);
         SetBkMode(dc, 1);
         IntPtr oldFont = SelectObject(dc, _fontLabel);
 

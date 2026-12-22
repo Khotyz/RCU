@@ -68,7 +68,7 @@ public sealed class MainWindow : Window
             _toastTimer.Stop();
             _toast.IsVisible = false;
         };
-        Theme.Changed += () => Dispatcher.UIThread.Post(Rebuild);
+        Skin.Changed += () => Dispatcher.UIThread.Post(Rebuild);
         UiHelper.Localization.LanguageChanged += () => Dispatcher.UIThread.Post(Rebuild);
         Backend.StateChanged += () => Dispatcher.UIThread.Post(() => { if (_index == 0) Navigate(0); });
         ProfileActions.Changed += () => Dispatcher.UIThread.Post(() => { if (_index == 5) Navigate(5); });
@@ -82,25 +82,25 @@ public sealed class MainWindow : Window
     {
         _root.Children.Clear();
         _root.ColumnDefinitions.Clear();
-        _root.Background = Theme.Window;
+        _root.Background = Skin.Window;
         _root.ColumnDefinitions.Add(new ColumnDefinition(190, GridUnitType.Pixel));
         _root.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
-        TextBlock.SetForeground(_root, Theme.Text);
+        _root.SetValue(TextBlock.ForegroundProperty, Skin.Text);
 
         var nav = new StackPanel { Margin = new Thickness(6, 10) , Spacing = 2 };
         for (int i = 0; i < Nav.Length; i++) nav.Children.Add(NavItem(i));
-        var pane = new Border { Background = Theme.Panel, BorderBrush = Theme.Border, BorderThickness = new Thickness(0, 0, 1, 0), Child = nav };
+        var pane = new Border { Background = Skin.Panel, BorderBrush = Skin.Border, BorderThickness = new Thickness(0, 0, 1, 0), Child = nav };
         _root.Children.Add(pane);
 
-        _updateText = new TextBlock { Foreground = Theme.Text, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+        _updateText = new TextBlock { Foreground = Skin.Text, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
         var openButton = Ui.Button(UiHelper.L("Linux.Update.Open"), () => UpdateNotice.OpenPage(), true);
         var bannerRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         bannerRow.Children.Add(_updateText);
         Grid.SetColumn(openButton, 1);
         bannerRow.Children.Add(openButton);
         _updateBanner.Child = bannerRow;
-        _updateBanner.Background = Theme.Panel;
-        _updateBanner.BorderBrush = Theme.Accent;
+        _updateBanner.Background = Skin.Panel;
+        _updateBanner.BorderBrush = Skin.Accent;
         _updateBanner.BorderThickness = new Thickness(2);
         _updateBanner.CornerRadius = new CornerRadius(8);
         _updateBanner.Padding = new Thickness(12, 8);
@@ -108,8 +108,8 @@ public sealed class MainWindow : Window
         _root.Children.Add(_content);
         RefreshUpdateBanner();
 
-        _toast.Background = Theme.Panel;
-        _toast.BorderBrush = Theme.Accent;
+        _toast.Background = Skin.Panel;
+        _toast.BorderBrush = Skin.Accent;
         _toast.BorderThickness = new Thickness(2);
         _toast.CornerRadius = new CornerRadius(8);
         _toast.Padding = new Thickness(14, 8);
@@ -118,7 +118,7 @@ public sealed class MainWindow : Window
         _toast.Margin = new Thickness(0, 0, 0, 20);
         _toast.MaxWidth = 640;
         _toast.IsVisible = false;
-        _toastText.Foreground = Theme.Text;
+        _toastText.Foreground = Skin.Text;
         _toastText.TextWrapping = TextWrapping.Wrap;
         _toast.Child = _toastText;
         Grid.SetColumn(_toast, 1);
@@ -140,7 +140,7 @@ public sealed class MainWindow : Window
         var path = new Avalonia.Controls.Shapes.Path
         {
             Data = Geometry.Parse(Nav[i].Icon),
-            Stroke = selected ? Theme.Accent : Theme.Muted,
+            Stroke = selected ? Skin.Accent : Skin.Muted,
             StrokeThickness = 1.6,
             StrokeLineCap = PenLineCap.Round,
             StrokeJoin = PenLineJoin.Round,
@@ -148,20 +148,20 @@ public sealed class MainWindow : Window
             Height = 18,
             Stretch = Stretch.Uniform
         };
-        var bar = new Border { Width = 3, Height = 16, CornerRadius = new CornerRadius(2), Background = selected ? Theme.Accent : Brushes.Transparent, Margin = new Thickness(0, 0, 8, 0) };
-        var text = new TextBlock { Text = UiHelper.L(Nav[i].Key), Foreground = Theme.Text, VerticalAlignment = VerticalAlignment.Center, FontWeight = selected ? FontWeight.SemiBold : FontWeight.Normal };
+        var bar = new Border { Width = 3, Height = 16, CornerRadius = new CornerRadius(2), Background = selected ? Skin.Accent : Brushes.Transparent, Margin = new Thickness(0, 0, 8, 0) };
+        var text = new TextBlock { Text = UiHelper.L(Nav[i].Key), Foreground = Skin.Text, VerticalAlignment = VerticalAlignment.Center, FontWeight = selected ? FontWeight.SemiBold : FontWeight.Normal };
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { bar, path, text } };
         var item = new Border
         {
             Child = row,
             Padding = new Thickness(6, 9),
             CornerRadius = new CornerRadius(6),
-            Background = selected ? Theme.Surface : Brushes.Transparent,
+            Background = selected ? Skin.Surface : Brushes.Transparent,
             Cursor = new Cursor(StandardCursorType.Hand)
         };
         int index = i;
         item.PointerPressed += (_, _) => Navigate(index);
-        item.PointerEntered += (_, _) => { if (index != _index) item.Background = Theme.Surface; };
+        item.PointerEntered += (_, _) => { if (index != _index) item.Background = Skin.Surface; };
         item.PointerExited += (_, _) => { if (index != _index) item.Background = Brushes.Transparent; };
         return item;
     }
@@ -195,7 +195,7 @@ public sealed class MainWindow : Window
             var w = _instance;
             if (w == null) return;
             w._toastText.Text = text;
-            w._toast.BorderBrush = error ? new SolidColorBrush(Color.Parse("#E5252A")) : Theme.Accent;
+            w._toast.BorderBrush = error ? new SolidColorBrush(Color.Parse("#E5252A")) : Skin.Accent;
             w._toast.IsVisible = true;
             w._toastTimer.Stop();
             w._toastTimer.Start();
@@ -235,5 +235,5 @@ public sealed class InfoPage : PageBase
         _body = bodyKey;
     }
 
-    public override Control Build() => Ui.Stack(8, Ui.PageTitle(UiHelper.L(_title)), Ui.Card(Ui.Stack(6, Ui.Section(UiHelper.L("Linux.Known.Title")), new TextBlock { Text = UiHelper.L(_body), TextWrapping = TextWrapping.Wrap, Foreground = Theme.Text })));
+    public override Control Build() => Ui.Stack(8, Ui.PageTitle(UiHelper.L(_title)), Ui.Card(Ui.Stack(6, Ui.Section(UiHelper.L("Linux.Known.Title")), new TextBlock { Text = UiHelper.L(_body), TextWrapping = TextWrapping.Wrap, Foreground = Skin.Text })));
 }

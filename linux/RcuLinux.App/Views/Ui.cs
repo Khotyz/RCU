@@ -7,18 +7,18 @@ namespace RedControlUtility.Linux.App.Views;
 
 public static class Ui
 {
-    public static TextBlock PageTitle(string text) => new() { Text = text, FontSize = 20, FontWeight = FontWeight.SemiBold, Foreground = Theme.Text, Margin = new Thickness(0, 0, 0, 8) };
+    public static TextBlock PageTitle(string text) => new() { Text = text, FontSize = 20, FontWeight = FontWeight.SemiBold, Foreground = Skin.Text, Margin = new Thickness(0, 0, 0, 8) };
 
-    public static TextBlock Section(string text) => new() { Text = text, FontSize = 14, FontWeight = FontWeight.SemiBold, Foreground = Theme.Text };
+    public static TextBlock Section(string text) => new() { Text = text, FontSize = 14, FontWeight = FontWeight.SemiBold, Foreground = Skin.Text };
 
-    public static TextBlock Label(string text) => new() { Text = text, Foreground = Theme.Text, VerticalAlignment = VerticalAlignment.Center };
+    public static TextBlock Label(string text) => new() { Text = text, Foreground = Skin.Text, VerticalAlignment = VerticalAlignment.Center };
 
-    public static TextBlock Muted(string text) => new() { Text = text, FontSize = 12, Foreground = Theme.Muted, TextWrapping = TextWrapping.Wrap };
+    public static TextBlock Muted(string text) => new() { Text = text, FontSize = 12, Foreground = Skin.Muted, TextWrapping = TextWrapping.Wrap };
 
     public static Border Card(Control child) => new()
     {
-        Background = Theme.Panel,
-        BorderBrush = Theme.Border,
+        Background = Skin.Panel,
+        BorderBrush = Skin.Border,
         BorderThickness = new Thickness(1),
         CornerRadius = new CornerRadius(8),
         Padding = new Thickness(12, 10),
@@ -56,7 +56,7 @@ public static class Ui
         var b = new Button { Content = text };
         if (accent)
         {
-            b.Background = Theme.Accent;
+            b.Background = Skin.Accent;
             b.Foreground = Brushes.White;
         }
 
@@ -80,15 +80,15 @@ public static class Ui
 
     public static Border Banner(string text, bool error = false)
     {
-        var brush = error ? new SolidColorBrush(Color.Parse("#E5252A")) : Theme.Accent;
+        var brush = error ? new SolidColorBrush(Color.Parse("#E5252A")) : Skin.Accent;
         return new Border
         {
-            Background = Theme.Panel,
+            Background = Skin.Panel,
             BorderBrush = brush,
             BorderThickness = new Thickness(2),
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(12, 8),
-            Child = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = Theme.Text }
+            Child = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = Skin.Text }
         };
     }
 

@@ -19,7 +19,7 @@ public static class Dialogs
             SizeToContent = SizeToContent.Height,
             CanResize = false,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Background = Theme.Window,
+            Background = Skin.Window,
             Content = new Border { Padding = new Thickness(20), Child = body }
         };
     }
@@ -30,13 +30,13 @@ public static class Dialogs
         if (owner == null) return false;
         bool result = false;
         var dlg = Shell(title, null!);
-        var ok = new Button { Content = okText ?? UiHelper.L("Common.Ok"), Background = Theme.Accent, Foreground = Avalonia.Media.Brushes.White };
+        var ok = new Button { Content = okText ?? UiHelper.L("Common.Ok"), Background = Skin.Accent, Foreground = Avalonia.Media.Brushes.White };
         var cancel = new Button { Content = UiHelper.L("Common.Cancel") };
         ok.Click += (_, _) => { result = true; dlg.Close(); };
         cancel.Click += (_, _) => dlg.Close();
         var buttons = Ui.Horizontal(8, ok, cancel);
         buttons.HorizontalAlignment = HorizontalAlignment.Right;
-        ((Border)dlg.Content!).Child = Ui.Stack(16, new TextBlock { Text = text, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Foreground = Theme.Text }, buttons);
+        ((Border)dlg.Content!).Child = Ui.Stack(16, new TextBlock { Text = text, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Foreground = Skin.Text }, buttons);
         await dlg.ShowDialog(owner);
         return result;
     }
@@ -60,7 +60,7 @@ public static class Dialogs
         string? result = null;
         var dlg = Shell(title, null!);
         var input = new TextBox { Text = initial };
-        var ok = new Button { Content = UiHelper.L("Common.Ok"), Background = Theme.Accent, Foreground = Avalonia.Media.Brushes.White };
+        var ok = new Button { Content = UiHelper.L("Common.Ok"), Background = Skin.Accent, Foreground = Avalonia.Media.Brushes.White };
         var cancel = new Button { Content = UiHelper.L("Common.Cancel") };
         ok.Click += (_, _) => { result = input.Text; dlg.Close(); };
         cancel.Click += (_, _) => dlg.Close();

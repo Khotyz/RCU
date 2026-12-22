@@ -3,6 +3,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using RedControlUtility.Linux.App.Services;
 using RedControlUtility.Linux.App.Views;
+using RedControlUtility.Services;
 
 namespace RedControlUtility.Linux.App;
 
@@ -15,7 +16,7 @@ public sealed class App : Application
         try
         {
             Backend.Start();
-            Theme.Apply(Backend.Settings.Current.Theme);
+            Skin.Apply(Backend.Settings.Current.Theme);
             if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
             {
                 desktop.ShutdownMode = Avalonia.Controls.ShutdownMode.OnExplicitShutdown;

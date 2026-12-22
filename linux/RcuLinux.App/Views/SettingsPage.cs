@@ -24,11 +24,11 @@ public sealed class SettingsPage : PageBase
                 Backend.Settings.Save();
                 UiHelper.Localization.LoadLanguage(langs[i].Code);
             }), UiHelper.L("Settings.LanguageTip")),
-            Ui.Row(UiHelper.L("Settings.Theme"), Ui.Combo(Theme.Names.Select(n => UiHelper.L(n.Key)), Math.Max(0, Theme.Names.ToList().FindIndex(n => n.Id == s.Theme)), i =>
+            Ui.Row(UiHelper.L("Settings.Theme"), Ui.Combo(Skin.Names.Select(n => UiHelper.L(n.Key)), Math.Max(0, Skin.Names.ToList().FindIndex(n => n.Id == s.Theme)), i =>
             {
-                s.Theme = Theme.Names[i].Id;
+                s.Theme = Skin.Names[i].Id;
                 Backend.Settings.Save();
-                Theme.Apply(s.Theme);
+                Skin.Apply(s.Theme);
             }), UiHelper.L("Linux.ThemeTip")),
             Ui.Row(UiHelper.L("Settings.AutoRevert"), Ui.Toggle(s.AutoRevertTuning, v => { s.AutoRevertTuning = v; Backend.Settings.Save(); }, UiHelper.L("Settings.AutoRevertTip"))),
             Ui.Row(UiHelper.L("Tuning.ConfirmTitle"), Ui.Toggle(s.ConfirmTuning, v => { s.ConfirmTuning = v; Backend.Settings.Save(); })));
@@ -51,11 +51,11 @@ public sealed class SettingsPage : PageBase
             Ui.Row(UiHelper.L("Settings.MinimizeToTray"), Ui.Toggle(s.MinimizeToTray, v => { s.MinimizeToTray = v; Backend.Settings.Save(); }, UiHelper.L("Linux.Settings.TrayTip"))));
         root.Children.Add(Ui.Card(startup));
 
-        var versionText = new TextBlock { Foreground = Theme.Muted, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Text = UiHelper.L("Settings.UpdateVersion", UpdateNotice.CurrentText) };
+        var versionText = new TextBlock { Foreground = Skin.Muted, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Text = UiHelper.L("Settings.UpdateVersion", UpdateNotice.CurrentText) };
         var updates = Ui.Stack(10,
             Ui.Section(UiHelper.L("Settings.GroupUpdates")),
             Ui.Row(UiHelper.L("Settings.UpdateAuto"), Ui.Toggle(s.CheckForUpdates, v => { s.CheckForUpdates = v; Backend.Settings.Save(); }, UiHelper.L("Settings.UpdateAutoTip"))),
-            Ui.Row(UiHelper.L("Settings.UpdateCheck"), Ui.Horizontal(12, Ui.Button(UiHelper.L("Settings.UpdateCheck"), () => _ = CheckUpdateAsync(versionText)), versionText)));
+            Ui.Horizontal(12, Ui.Button(UiHelper.L("Settings.UpdateCheck"), () => _ = CheckUpdateAsync(versionText)), versionText));
         root.Children.Add(Ui.Card(updates));
 
         var gpus = Backend.Gpus;
@@ -78,7 +78,7 @@ public sealed class SettingsPage : PageBase
             Backend.Settings.Save();
             Sensors.Restart();
         }), UiHelper.L("Settings.SensorIntervalTip")));
-        var shaderText = new TextBlock { Foreground = Theme.Muted };
+        var shaderText = new TextBlock { Foreground = Skin.Muted };
         hardware.Children.Add(Ui.Row(UiHelper.L("Settings.ClearShader"), Ui.Horizontal(12, Ui.Button(UiHelper.L("Apps.ClearShader"), () =>
         {
             var r = ShaderCache.Clear(ShaderCache.GlobalDirs());
