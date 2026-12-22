@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - master
-    paths:
-      - "windows/RcuWin.App/RcuWin.App.csproj"
     tags:
       - "[0-9]*"
       - "v*"
