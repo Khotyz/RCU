@@ -36,6 +36,7 @@ cp "$root/linux/packaging/rcu-helper.service" "$deb/lib/systemd/system/"
 cp "$root/linux/packaging/helper.conf" "$deb/etc/rcu/helper.conf"
 echo "/etc/rcu/helper.conf" > "$deb/DEBIAN/conffiles"
 cp "$root/linux/packaging/deb/postinst" "$root/linux/packaging/deb/prerm" "$root/linux/packaging/deb/postrm" "$deb/DEBIAN/"
+chmod 0755 "$deb/DEBIAN/postinst" "$deb/DEBIAN/prerm" "$deb/DEBIAN/postrm"
 size=$(du -sk "$deb" | cut -f1)
 cat > "$deb/DEBIAN/control" <<CONTROL
 Package: red-control-utility

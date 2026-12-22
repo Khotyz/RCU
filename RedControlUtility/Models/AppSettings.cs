@@ -16,7 +16,8 @@ public enum AppTheme
     System = 3,
     CyberGreen = 4,
     CrimsonCarbon = 5,
-    ArcCobalt = 6
+    ArcCobalt = 6,
+    Legacy = 7
 }
 
 public sealed class AppSettings

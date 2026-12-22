@@ -413,6 +413,7 @@
   "Theme.CyberGreen": "Cyber Green",
   "Theme.CrimsonCarbon": "Crimson Carbon",
   "Theme.ArcCobalt": "Arc Cobalt",
+  "Theme.Legacy": "Legacy",
   "Settings.ApplyMode": "How to apply Graphics/Display changes",
   "Settings.ModeInstant": "Instantly (each change goes to the driver)",
   "Settings.ModeManual": "Manually (click Apply)",

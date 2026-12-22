@@ -24,7 +24,8 @@ public static class Skin
         [AppTheme.Dracula] = P(true, "#282A36", "#343746", "#383B4D", "#44475A", "#6272A4", "#F8F8F2", "#C8C9D3", "#BD93F9", "#BD93F9"),
         [AppTheme.CyberGreen] = P(true, "#0D0E10", "#17191C", "#1D2024", "#26292E", "#4B525C", "#F3F4F6", "#9CA3AF", "#76B900", "#76B900"),
         [AppTheme.CrimsonCarbon] = P(true, "#111113", "#1C1C1F", "#232327", "#2E2E33", "#55555E", "#FFFFFF", "#A1A1AA", "#ED1C24", "#F43F5E"),
-        [AppTheme.ArcCobalt] = P(true, "#0B101B", "#131B2E", "#1A2540", "#1E293B", "#41516B", "#F8FAFC", "#94A3B8", "#38BDF8", "#38BDF8")
+        [AppTheme.ArcCobalt] = P(true, "#0B101B", "#131B2E", "#1A2540", "#1E293B", "#41516B", "#F8FAFC", "#94A3B8", "#38BDF8", "#38BDF8"),
+        [AppTheme.Legacy] = P(true, "#1F1F1F", "#2D2D2D", "#323232", "#404040", "#8A8A8A", "#FFFFFF", "#C5C5C5", "#60CDFF", "#60CDFF")
     };
 
     public static Palette Colors { get; private set; } = Defs[AppTheme.Dark];
@@ -53,6 +54,18 @@ public static class Skin
         }
 
         if (!Defs.TryGetValue(mode, out var def)) def = Defs[AppTheme.Dark];
+        if (mode == AppTheme.Legacy)
+        {
+            try
+            {
+                var sys = app.PlatformSettings?.GetColorValues().AccentColor2;
+                if (sys is { } c && c.A > 0) def = def with { Accent = c, AccentText = c };
+            }
+            catch
+            {
+            }
+        }
+
         Colors = def;
         ThemeService.Colors = new ThemeService.ThemeColors(W(def.Window), W(def.Panel), W(def.Surface), W(def.Border), W(def.ControlBorder), W(def.Text), W(def.Muted), W(def.Accent), W(def.AccentText));
         app.RequestedThemeVariant = def.Dark ? ThemeVariant.Dark : ThemeVariant.Light;
@@ -174,6 +187,6 @@ public static class Skin
     {
         ((int)AppTheme.System, "Theme.System"), ((int)AppTheme.Dark, "Theme.Dark"), ((int)AppTheme.Light, "Theme.Light"),
         ((int)AppTheme.Dracula, "Theme.Dracula"), ((int)AppTheme.CyberGreen, "Theme.CyberGreen"),
-        ((int)AppTheme.CrimsonCarbon, "Theme.CrimsonCarbon"), ((int)AppTheme.ArcCobalt, "Theme.ArcCobalt")
+        ((int)AppTheme.CrimsonCarbon, "Theme.CrimsonCarbon"), ((int)AppTheme.ArcCobalt, "Theme.ArcCobalt"), ((int)AppTheme.Legacy, "Theme.Legacy")
     };
 }
