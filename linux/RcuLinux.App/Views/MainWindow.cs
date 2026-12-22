@@ -23,7 +23,7 @@ public sealed class MainWindow : Window
         ("Nav.Overlay", "M12 3l9 5-9 5-9-5z M3 12l9 5 9-5 M3 16l9 5 9-5", () => new InfoPage("Nav.Overlay", "Linux.Overlay.Known")),
         ("Nav.Tuning", "M4 7h16 M4 17h16 M9 4v6 M15 14v6", () => new TuningPage()),
         ("Nav.Profiles", "M4 6h16 M4 12h16 M4 18h10", () => new ProfilesPage()),
-        ("Nav.Settings", "M12 8a4 4 0 1 0 0.01 0 M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M19 5l-2 2 M7 17l-2 2", () => new SettingsPage())
+        ("Nav.Settings", "M10.37 4.58 L10.82 2.07 L13.18 2.07 L13.63 4.58 L16.10 5.60 L18.19 4.15 L19.85 5.81 L18.40 7.90 L19.42 10.37 L21.93 10.82 L21.93 13.18 L19.42 13.63 L18.40 16.10 L19.85 18.19 L18.19 19.85 L16.10 18.40 L13.63 19.42 L13.18 21.93 L10.82 21.93 L10.37 19.42 L7.90 18.40 L5.81 19.85 L4.15 18.19 L5.60 16.10 L4.58 13.63 L2.07 13.18 L2.07 10.82 L4.58 10.37 L5.60 7.90 L4.15 5.81 L5.81 4.15 L7.90 5.60 Z M12 9a3 3 0 1 0 0.01 0", () => new SettingsPage())
     };
 
     private readonly Grid _root = new();

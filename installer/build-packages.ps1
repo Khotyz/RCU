@@ -1,7 +1,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Version,
     [string]$Identity = 'Khotyz.RedControlUtility',
-    [string]$Publisher = 'CN=Khotyz',
+    [string]$Publisher = 'CN=9161109D-F934-4C66-93E5-65CCE9C420A0',
     [string]$PublisherDisplay = 'Khotyz',
     [switch]$Publish,
     [string]$PublishPath = ''

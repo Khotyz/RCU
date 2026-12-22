@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/release-0.4.0-E5252A?style=for-the-badge" alt="release">
+  <img src="https://img.shields.io/badge/release-0.4.1-E5252A?style=for-the-badge" alt="release">
   <img src="https://img.shields.io/github/license/Khotyz/RCU?style=for-the-badge&color=E5252A" alt="license">
   <img src="https://img.shields.io/github/downloads/Khotyz/RCU/total?style=for-the-badge&color=E5252A" alt="downloads">
 </p>
@@ -37,7 +37,7 @@ RCU replaces AMD Software (Adrenalin) for everyday use. Install only the AMD gra
 
 It works with Radeon cards from Polaris (RX 400/500) to RDNA 4, uses very little memory and CPU, and does not need AMD Software to be installed or running.
 
-> **Status:** version 0.4.0, early release. Not every driver and GPU combination behaves the same. If an option does not respond, **Settings → Diagnostics** shows exactly what the driver answered. See [Troubleshooting](#troubleshooting).
+> **Status:** version 0.4.1, early release. Not every driver and GPU combination behaves the same. If an option does not respond, **Settings → Diagnostics** shows exactly what the driver answered. See [Troubleshooting](#troubleshooting).
 
 ## Screenshots
 
@@ -453,7 +453,7 @@ dotnet publish windows/RcuWin.App -c Release
 
 The `locales` and `native` folders are copied into the output automatically.
 
-The release workflow also builds an MSI and an MSIX (`installer/msi`, `installer/msix`, `installer/build-packages.ps1`). Set the repository variables `MSIX_IDENTITY`, `MSIX_PUBLISHER` and `MSIX_PUBLISHER_DISPLAY` to the values shown in Partner Center before submitting to the Microsoft Store. Publishing from Visual Studio (Release, folder profile) now also writes the MSI and MSIX to `dist`, next to the setup. To build both by hand, run `./installer/build-packages.ps1 -Version 0.4.0 -Publish` in PowerShell from the repository root (needs the .NET 8 SDK and the Windows SDK). The files appear in `dist`. The workflow runs the same script. The MSIX is unsigned. The MSI and MSIX include the Visual C++ runtime and the .NET runtime, so they need nothing else installed. Inside the MSIX the app uses a startup task instead of the registry, turns off its own updater and exposes the `rcu.exe` command; administrator only options stay in the setup and portable builds.
+The release workflow also builds an MSI and an MSIX (`installer/msi`, `installer/msix`, `installer/build-packages.ps1`). Set the repository variables `MSIX_IDENTITY`, `MSIX_PUBLISHER` and `MSIX_PUBLISHER_DISPLAY` to the values shown in Partner Center before submitting to the Microsoft Store. Publishing from Visual Studio (Release, folder profile) now also writes the MSI and MSIX to `dist`, next to the setup. To build both by hand, run `./installer/build-packages.ps1 -Version 0.4.1 -Publish` in PowerShell from the repository root (needs the .NET 8 SDK and the Windows SDK). The files appear in `dist`. The workflow runs the same script. The MSIX is unsigned. The MSI and MSIX include the Visual C++ runtime and the .NET runtime, so they need nothing else installed. Inside the MSIX the app uses a startup task instead of the registry, turns off its own updater and exposes the `rcu.exe` command; administrator only options stay in the setup and portable builds.
 
 For Linux you only need the .NET 8 SDK. Run `bash linux/packaging/build-linux.sh <version>` on a Linux machine to produce the .deb, the AppImage and the two archives in `dist/`, or build the projects in `linux/` with `dotnet build`. The Linux projects share the models, profile handling and translations with the Windows app.
 

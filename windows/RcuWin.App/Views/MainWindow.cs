@@ -27,7 +27,7 @@ public sealed class MainWindow : Window
         ("Nav.Overlay", "M12 3l9 5-9 5-9-5z M3 12l9 5 9-5 M3 16l9 5 9-5", () => new OverlayPage()),
         ("Nav.Tuning", "M4 7h16 M4 17h16 M9 4v6 M15 14v6", () => new TuningPage()),
         ("Nav.Profiles", "M4 6h16 M4 12h16 M4 18h10", () => new ProfilesPage()),
-        ("Nav.Settings", "M12 8a4 4 0 1 0 0.01 0 M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M19 5l-2 2 M7 17l-2 2", () => new SettingsPage())
+        ("Nav.Settings", "M10.37 4.58 L10.82 2.07 L13.18 2.07 L13.63 4.58 L16.10 5.60 L18.19 4.15 L19.85 5.81 L18.40 7.90 L19.42 10.37 L21.93 10.82 L21.93 13.18 L19.42 13.63 L18.40 16.10 L19.85 18.19 L18.19 19.85 L16.10 18.40 L13.63 19.42 L13.18 21.93 L10.82 21.93 L10.37 19.42 L7.90 18.40 L5.81 19.85 L4.15 18.19 L5.60 16.10 L4.58 13.63 L2.07 13.18 L2.07 10.82 L4.58 10.37 L5.60 7.90 L4.15 5.81 L5.81 4.15 L7.90 5.60 Z M12 9a3 3 0 1 0 0.01 0", () => new SettingsPage())
     };
 
     private readonly Grid _root = new();
@@ -291,13 +291,19 @@ public sealed class MainWindow : Window
                 Width = 18,
                 Height = 18,
                 Stretch = Stretch.Uniform,
-                HorizontalAlignment = HorizontalAlignment.Left,
-                Margin = new Thickness(14, 0, 0, 0)
+                HorizontalAlignment = _paneOpen ? HorizontalAlignment.Left : HorizontalAlignment.Center,
+                Margin = new Thickness(_paneOpen ? 15 : 0, 0, 0, 0)
             }
         };
         hamburger.PointerPressed += (_, _) =>
         {
             _paneOpen = !_paneOpen;
+            if (hamburger.Child is AvPath hp)
+            {
+                hp.HorizontalAlignment = _paneOpen ? HorizontalAlignment.Left : HorizontalAlignment.Center;
+                hp.Margin = new Thickness(_paneOpen ? 15 : 0, 0, 0, 0);
+            }
+
             Backend.Settings.Current.NavPaneOpen = _paneOpen;
             Backend.Settings.Save();
             _root.ColumnDefinitions[0] = new ColumnDefinition(_paneOpen ? PaneOpenWidth : PaneCompactWidth, GridUnitType.Pixel);
@@ -505,14 +511,16 @@ public sealed class MainWindow : Window
             Height = 18,
             Stretch = Stretch.Uniform
         };
-        var bar = new Border { Width = 3, Height = 16, CornerRadius = new CornerRadius(2), Background = selected ? Skin.Accent : Brushes.Transparent, Margin = new Thickness(0, 0, 4, 0) };
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        row.Children.Add(bar);
+        var bar = new Border { Width = 3, Height = 16, CornerRadius = new CornerRadius(2), Background = selected ? Skin.Accent : Brushes.Transparent, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = _paneOpen ? HorizontalAlignment.Left : HorizontalAlignment.Center, Margin = new Thickness(_paneOpen ? 11 : 0, 0, 0, 0) };
         row.Children.Add(path);
         if (_paneOpen) row.Children.Add(new TextBlock { Text = UiHelper.L(Nav[i].Key), Foreground = Skin.Text, VerticalAlignment = VerticalAlignment.Center, FontWeight = selected ? FontWeight.SemiBold : FontWeight.Normal, TextTrimming = TextTrimming.CharacterEllipsis });
+        var cell = new Grid();
+        cell.Children.Add(row);
+        cell.Children.Add(bar);
         var item = new Border
         {
-            Child = row,
+            Child = cell,
             Padding = new Thickness(4, 9),
             CornerRadius = new CornerRadius(6),
             Background = selected ? Skin.Surface : Brushes.Transparent,

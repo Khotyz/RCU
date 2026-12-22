@@ -155,7 +155,7 @@ jobs:
       - name: Build MSI and MSIX
         continue-on-error: true
         shell: pwsh
-        run: ./installer/build-packages.ps1 -Version '${{ steps.ver.outputs.version }}' -Identity '${{ vars.MSIX_IDENTITY || 'Khotyz.RedControlUtility' }}' -Publisher '${{ vars.MSIX_PUBLISHER || 'CN=Khotyz' }}' -PublisherDisplay '${{ vars.MSIX_PUBLISHER_DISPLAY || 'Khotyz' }}'
+        run: ./installer/build-packages.ps1 -Version '${{ steps.ver.outputs.version }}' -Identity '${{ vars.MSIX_IDENTITY || 'Khotyz.RedControlUtility' }}' -Publisher '${{ vars.MSIX_PUBLISHER || 'CN=9161109D-F934-4C66-93E5-65CCE9C420A0' }}' -PublisherDisplay '${{ vars.MSIX_PUBLISHER_DISPLAY || 'Khotyz' }}'
 
       - uses: actions/upload-artifact@v4
         with:

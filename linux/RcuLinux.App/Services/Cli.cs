@@ -24,7 +24,7 @@ public static class Cli
             Backend.Store.Load();
             return args[0] switch
             {
-                "--version" => Print(typeof(Cli).Assembly.GetName().Version?.ToString(3) ?? "0.4.0"),
+                "--version" => Print(typeof(Cli).Assembly.GetName().Version?.ToString(3) ?? "0.4.1"),
                 "--help" => Help(),
                 "--get-sensors" => Sensors(),
                 "--list-profiles" => ListProfiles(),

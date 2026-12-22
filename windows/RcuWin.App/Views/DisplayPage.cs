@@ -155,7 +155,11 @@ public sealed class DisplayPage : PageBase
         slider.ValueChanged += (_, _) =>
         {
             value.Text = driver ? ((int)slider.Value).ToString() : slider.Value.ToString("0.00");
-            if (driver) DriverChanged();
+            if (driver)
+            {
+                if (!_syncingPreset) SyncPreset();
+                DriverChanged();
+            }
             else GammaSliderChanged();
         };
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("220,*,Auto") };
@@ -179,7 +183,7 @@ public sealed class DisplayPage : PageBase
             _pending.Text = string.Empty;
             _scaling.ItemsSource = new[] { UiHelper.L("Scale.Preserve"), UiHelper.L("Scale.Full"), UiHelper.L("Scale.Centered") };
             _colorProfile.ItemsSource = ProfileKeys.Select(k => UiHelper.L($"ColorProfile.{k}")).ToList();
-            _driverPreset.ItemsSource = DriverPresets.Keys.Select(k => UiHelper.L($"DriverPreset.{k}")).ToList();
+            _driverPreset.ItemsSource = DriverPresets.Keys.Select(k => UiHelper.L($"DriverPreset.{k}")).Append(UiHelper.L("ColorProfile.Custom")).ToList();
             _driverPreset.SelectedIndex = -1;
 
             _displays = RedControlUtility.App.Hardware.ReadDisplays();
@@ -237,7 +241,37 @@ public sealed class DisplayPage : PageBase
         ColorSlider("Con", c.Contrast, c.ContrastRange, s.Contrast);
         ColorSlider("Temp", c.Temperature, c.TemperatureRange, s.Temperature);
         _driverPreset.IsEnabled = c.Hue || c.Saturation || c.Brightness || c.Contrast || c.Temperature;
-        _driverPreset.SelectedIndex = -1;
+        SyncPreset();
+    }
+
+    private bool _syncingPreset;
+
+    private void SyncPreset()
+    {
+        if (!_driverPreset.IsEnabled || _driverPreset.ItemsSource == null) return;
+        int found = DriverPresets.Count;
+        int i = 0;
+        foreach (var p in DriverPresets.Values)
+        {
+            bool all = true;
+            foreach (var (id, v) in new[] { ("Hue", p.Hue), ("Sat", p.Sat), ("Bri", p.Bri), ("Con", p.Con), ("Temp", p.Temp) })
+            {
+                var sl = _sliders[id].Slider;
+                if (sl.IsEnabled && Math.Abs(sl.Value - Math.Clamp(v, sl.Minimum, sl.Maximum)) > 0.5) all = false;
+            }
+
+            if (all)
+            {
+                found = i;
+                break;
+            }
+
+            i++;
+        }
+
+        _syncingPreset = true;
+        _driverPreset.SelectedIndex = found;
+        _syncingPreset = false;
     }
 
     private void ColorSlider(string id, bool supported, AdlxRange range, int? value)
@@ -309,14 +343,16 @@ public sealed class DisplayPage : PageBase
 
     private void DriverPresetChanged()
     {
-        if (_loading || _driverPreset.SelectedIndex < 0) return;
+        if (_loading || _syncingPreset || _driverPreset.SelectedIndex < 0 || _driverPreset.SelectedIndex >= DriverPresets.Count) return;
         var key = DriverPresets.Keys.ElementAt(_driverPreset.SelectedIndex);
         var p = DriverPresets[key];
+        _syncingPreset = true;
         SetIfEnabled("Hue", p.Hue);
         SetIfEnabled("Sat", p.Sat);
         SetIfEnabled("Bri", p.Bri);
         SetIfEnabled("Con", p.Con);
         SetIfEnabled("Temp", p.Temp);
+        _syncingPreset = false;
     }
 
     private void SetIfEnabled(string id, int value)
