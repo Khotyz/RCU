@@ -23,6 +23,7 @@ public sealed class TuningApplier
         ApplyClocks(t, caps, report);
         ApplyPower(t, caps, report);
         ApplyFan(t, caps, report);
+        ApplyProfile(t, report);
         return report;
     }
 
@@ -196,6 +197,27 @@ public sealed class TuningApplier
         report.Add("Power limit", r);
     }
 
+    private void ApplyProfile(TuningSettings t, ApplyReport report)
+    {
+        if (t.PowerProfile == null) return;
+        var match = _gpu.ReadPowerProfiles().FirstOrDefault(p => p.Name.Equals(t.PowerProfile, StringComparison.OrdinalIgnoreCase));
+        if (match.Name == null)
+        {
+            report.Add("Power profile", AdlxResult.NotSupported);
+            return;
+        }
+
+        if (match.Current) return;
+        var level = Guard(() => Sysfs.Write(_gpu.LevelFile, "manual"));
+        if (!level.Succeeded())
+        {
+            report.Add("Power profile", level);
+            return;
+        }
+
+        report.Add("Power profile", Guard(() => Sysfs.Write(_gpu.ProfileFile, match.Index.ToString(CultureInfo.InvariantCulture))));
+    }
+
     private void ApplyFan(TuningSettings t, TuningCapabilities caps, ApplyReport report)
     {
         if (t.ZeroRpm != null)
@@ -254,6 +276,11 @@ public sealed class TuningApplier
             });
             if (r.Succeeded()) Guard(() => Sysfs.Write(_gpu.LevelFile, "auto"));
             report.Add("Clocks and voltage", r);
+        }
+
+        if (caps.PowerProfiles.Count > 0 && caps.GfxMode == GfxTuningMode.None && !caps.VramSupported)
+        {
+            report.Add("Power profile", Guard(() => Sysfs.Write(_gpu.LevelFile, "auto")));
         }
 
         if (caps.PowerSupported)

@@ -1,11 +1,12 @@
 pkgname=red-control-utility-bin
-pkgver=0.4.1
+pkgver=0.4.2
 pkgrel=1
 pkgdesc='Lightweight GPU monitoring and tuning for AMD Radeon'
 arch=('x86_64')
 url='https://github.com/Khotyz/RCU'
 license=('GPL-3.0-only')
 depends=('fontconfig' 'libx11' 'libice' 'libsm' 'systemd')
+optdepends=('mesa: open source AMD graphics driver and shader cache' 'vulkan-radeon: RADV Vulkan driver' 'lib32-mesa: 32-bit games' 'lib32-vulkan-radeon: 32-bit Vulkan games')
 options=('!strip')
 install=red-control-utility.install
 source=("RCU-Linux-Portable-${pkgver}.tar.gz::https://github.com/Khotyz/RCU/releases/download/${pkgver}/RCU-Linux-Portable-${pkgver}.tar.gz")

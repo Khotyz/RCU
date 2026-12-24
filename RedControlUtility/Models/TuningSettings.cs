@@ -12,13 +12,14 @@ public sealed class TuningSettings
     public int? VramMaxMhz { get; set; }
     public AdlxMemoryTiming? VramTiming { get; set; }
     public bool? ZeroRpm { get; set; }
+    public string? PowerProfile { get; set; }
     public int? FanMinRpm { get; set; }
     public int? FanTargetRpm { get; set; }
     public List<FanCurvePoint>? FanCurve { get; set; }
     public List<VfCurvePoint>? VfStates { get; set; }
 
     public bool HasValues() => GpuMinMhz != null || GpuMaxMhz != null || VoltageMv != null || VoltageOffsetMv != null || PowerLimitPercent != null ||
-        VramMaxMhz != null || VramTiming != null || ZeroRpm != null || FanMinRpm != null || FanTargetRpm != null ||
+        VramMaxMhz != null || VramTiming != null || ZeroRpm != null || FanMinRpm != null || FanTargetRpm != null || PowerProfile != null ||
         FanCurve is { Count: > 0 } || VfStates is { Count: > 0 };
 
     public TuningSettings Clone()

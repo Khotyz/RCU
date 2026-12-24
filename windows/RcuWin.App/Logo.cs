@@ -85,6 +85,15 @@ public static class Logo
         return canvas;
     }
 
+    public static Control Glyph(int size, Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        var canvas = new Canvas { Width = size, Height = size };
+        canvas.Children.Add(new Avalonia.Controls.Shapes.Path { Data = Poly(size, 1.2, Body, Counter), Fill = brush, Width = size, Height = size });
+        canvas.Children.Add(new Avalonia.Controls.Shapes.Path { Data = Poly(size, 1.2, Leg), Fill = brush, Width = size, Height = size });
+        return canvas;
+    }
+
     public static WindowIcon Icon(int size, Color accent, LogoStyle style)
     {
         var control = Build(size, accent, style);

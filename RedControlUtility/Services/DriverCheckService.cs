@@ -91,8 +91,37 @@ public static class DriverCheckService
             LogService.Warn($"Driver check installed version: {ex.Message}");
         }
 
+        string fromUninstall = UninstallVersion();
+        if (fromUninstall.Length > 0) return fromUninstall;
+
         string fromGpu = App.Hardware.CurrentGpu.DriverVersion?.Trim() ?? string.Empty;
         return Plain.IsMatch(fromGpu) ? fromGpu : string.Empty;
+    }
+
+    private static string UninstallVersion()
+    {
+        try
+        {
+            foreach (string path in new[] { @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall" })
+            {
+                using var root = Registry.LocalMachine.OpenSubKey(path);
+                if (root == null) continue;
+                foreach (string sub in root.GetSubKeyNames())
+                {
+                    using var k = root.OpenSubKey(sub);
+                    string name = k?.GetValue("DisplayName") as string ?? string.Empty;
+                    if (!name.Contains("AMD Software", StringComparison.OrdinalIgnoreCase)) continue;
+                    var m = AdrenalinVersion.Match(k?.GetValue("DisplayVersion") as string ?? string.Empty);
+                    if (m.Success) return m.Groups[1].Value;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            LogService.Warn($"Driver check uninstall key: {ex.Message}");
+        }
+
+        return string.Empty;
     }
 
     public static async Task CheckAsync(bool force = false, CancellationToken ct = default)
@@ -149,8 +178,102 @@ public static class DriverCheckService
         }
     }
 
+    private const string InstallerJson = "https://drivers.amd.com/drivers/installer/json/version.json";
+    private static readonly Regex AdrenalinVersion = new(@"(?<![\d.])(\d{2}\.\d{1,2}\.\d{1,2})(?![\d.])", RegexOptions.Compiled);
+
+    private static string[] Channels(GpuArchitecture a) => a switch
+    {
+        GpuArchitecture.Gcn or GpuArchitecture.Polaris or GpuArchitecture.Vega or GpuArchitecture.Unknown => new[] { "Consumer_Legacy_Win10", "Consumer_Maintenance_Win10", "Consumer_Whql_Win10_AllAsics" },
+        GpuArchitecture.Rdna1 or GpuArchitecture.Rdna2 => new[] { "Consumer_Maintenance_Win10", "Consumer_Whql_Win10_productionASICs", "Consumer_Whql_Win10_AllAsics" },
+        _ => new[] { "Consumer_Whql_Win10_productionASICs", "Consumer_Whql_Win10_AllAsics", "Consumer_Maintenance_Win10" }
+    };
+
+    private static string ChannelUrl(JsonElement root, string channel)
+    {
+        if (root.ValueKind != JsonValueKind.Object) return string.Empty;
+        foreach (var prop in root.EnumerateObject())
+        {
+            if (!prop.NameEquals(channel) || prop.Value.ValueKind != JsonValueKind.Object) continue;
+            foreach (var inner in prop.Value.EnumerateObject())
+            {
+                if (string.Equals(inner.Name, "url", StringComparison.OrdinalIgnoreCase) && inner.Value.ValueKind == JsonValueKind.String) return inner.Value.GetString() ?? string.Empty;
+            }
+        }
+
+        return string.Empty;
+    }
+
+    private static string Text(JsonElement e, string name)
+    {
+        foreach (var p in e.EnumerateObject())
+        {
+            if (string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase) && p.Value.ValueKind == JsonValueKind.String) return p.Value.GetString() ?? string.Empty;
+        }
+
+        return string.Empty;
+    }
+
+    private static bool SupportsDevice(JsonElement entry, int deviceId)
+    {
+        string prefix = $"{deviceId:X4}-";
+        foreach (var p in entry.EnumerateObject())
+        {
+            if (!string.Equals(p.Name, "skus", StringComparison.OrdinalIgnoreCase) || p.Value.ValueKind != JsonValueKind.Array) continue;
+            foreach (var sku in p.Value.EnumerateArray())
+            {
+                if (sku.ValueKind == JsonValueKind.String && (sku.GetString() ?? string.Empty).StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static async Task<(string Latest, string Page)> FetchInstallerAsync(GpuInfo gpu, CancellationToken ct)
+    {
+        try
+        {
+            string catalog = await Http.GetStringAsync(InstallerJson, ct).ConfigureAwait(false);
+            using var doc = JsonDocument.Parse(catalog);
+            bool knownDevice = GpuArchitectureDetector.TryParseDeviceId(gpu.DeviceId, out int deviceId);
+            foreach (string channel in Channels(gpu.Architecture))
+            {
+                string url = ChannelUrl(doc.RootElement, channel);
+                if (url.Length == 0) continue;
+                if (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) url = "https://" + url.Substring(7);
+                using var detail = JsonDocument.Parse(await Http.GetStringAsync(url, ct).ConfigureAwait(false));
+                if (detail.RootElement.ValueKind != JsonValueKind.Array) continue;
+                Version? best = null;
+                string bestText = string.Empty, bestPage = string.Empty;
+                foreach (var entry in detail.RootElement.EnumerateArray())
+                {
+                    if (entry.ValueKind != JsonValueKind.Object) continue;
+                    if (knownDevice && !SupportsDevice(entry, deviceId)) continue;
+                    string text = Text(entry, "externalbuildversion");
+                    if (!Plain.IsMatch(text) || !Version.TryParse(text, out var v)) continue;
+                    if (best == null || v > best)
+                    {
+                        best = v;
+                        bestText = text;
+                        bestPage = Text(entry, "releasenotes");
+                    }
+                }
+
+                if (bestText.Length > 0) return (bestText, bestPage.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ? bestPage : GeneralPage);
+            }
+        }
+        catch (Exception ex)
+        {
+            LogService.Warn($"Driver check installer catalog: {ex.Message}");
+        }
+
+        return (string.Empty, string.Empty);
+    }
+
     private static async Task<(string Latest, string Page)> FetchAsync(GpuInfo gpu, CancellationToken ct)
     {
+        var official = await FetchInstallerAsync(gpu, ct).ConfigureAwait(false);
+        if (official.Latest.Length > 0) return official;
+
         foreach (string rel in ProductPages(gpu))
         {
             var exact = await ScanAsync(new[] { rel }, ct).ConfigureAwait(false);

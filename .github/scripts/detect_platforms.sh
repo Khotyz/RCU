@@ -4,7 +4,6 @@ set -euo pipefail
 version="$1"
 force="${2:-auto}"
 
-csproj="windows/RcuWin.App/RcuWin.App.csproj"
 windows=false
 linux=false
 reason=""
@@ -26,15 +25,18 @@ case "$force" in
       patterns=$(grep -ohE 'RedControlUtility[\\/][A-Za-z0-9_./\\*-]*' linux/*/*.csproj | tr '\\' '/' | sed -E 's#/[^/]*\*[^/]*$#/#' | sort -u)
       patterns="$patterns"$'\n'"RedControlUtility/locales/"
 
+      real_change() {
+        git diff -U0 "$prev" HEAD -- "$1" | grep -E '^[+-]' | grep -vE '^(\+\+\+|---)' | grep -vE 'Version|pkgver|pkgrel|placeholder' | grep -q .
+      }
+
       while IFS= read -r f; do
         [ -z "$f" ] && continue
         case "$f" in
-          linux/*) linux=true ;;
-        esac
-        case "$f" in
-          installer/*|windows/*) windows=true ;;
-          "$csproj")
-            if git diff -U0 "$prev" HEAD -- "$csproj" | grep -E '^[+-] ' | grep -vqE '<Version>'; then windows=true; fi
+          linux/*)
+            if real_change "$f"; then linux=true; fi
+            ;;
+          installer/*|windows/*)
+            if real_change "$f"; then windows=true; fi
             ;;
           RedControlUtility/*) windows=true ;;
         esac

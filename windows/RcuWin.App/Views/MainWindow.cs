@@ -179,7 +179,8 @@ public sealed class MainWindow : Window
 
         if (RedControlUtility.App.RecoveredFromCrash)
         {
-            await Dialogs.MessageAsync(UiHelper.L("Recovery.Title"), UiHelper.L("Recovery.Text"));
+            try { await Dialogs.MessageAsync(UiHelper.L("Recovery.Title"), UiHelper.L("Recovery.Text")); }
+            catch (Exception ex) { LogService.Error($"Recovery dialog: {ex.Message}"); }
         }
 
         if (Backend.Settings.Current.AutoSyncGames && !RedControlUtility.App.SafeMode) GameSyncService.Run(new DispatcherQueue());
@@ -239,7 +240,9 @@ public sealed class MainWindow : Window
         _frame.Background = Skin.Window;
         _root.Background = Skin.Window;
         RefreshIcon();
-        var titleIcon = new Image { Width = 16, Height = 16, Margin = new Thickness(12, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center, Source = LogoBitmap(16) };
+        var titleIcon = Logo.Glyph(16, Skin.Colors.Accent);
+        titleIcon.Margin = new Thickness(12, 0, 8, 0);
+        titleIcon.VerticalAlignment = VerticalAlignment.Center;
         var titleText = new TextBlock { Text = "Red Control Utility", FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = Skin.Muted, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
         var titleRow = new StackPanel { Orientation = Orientation.Horizontal, IsHitTestVisible = false };
         titleRow.Children.Add(titleIcon);
@@ -342,23 +345,6 @@ public sealed class MainWindow : Window
         catch (Exception ex)
         {
             LogService.Warn($"Window icon: {ex.Message}");
-        }
-    }
-
-    private static Avalonia.Media.Imaging.Bitmap? LogoBitmap(int size)
-    {
-        try
-        {
-            var control = Logo.Build(size, Skin.Colors.Accent, LogoStyle.Tuned);
-            control.Measure(new Size(size, size));
-            control.Arrange(new Rect(0, 0, size, size));
-            var bmp = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize(size * 2, size * 2), new Vector(192, 192));
-            bmp.Render(control);
-            return bmp;
-        }
-        catch
-        {
-            return null;
         }
     }
 

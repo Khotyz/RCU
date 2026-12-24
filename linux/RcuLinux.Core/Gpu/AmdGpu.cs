@@ -31,6 +31,23 @@ public sealed class AmdGpu
     public bool IsGcnTable => OdTable.Parse(Sysfs.Read(OdFile)).IsGcn;
 
     public string OdFile => Path.Combine(DevicePath, "pp_od_clk_voltage");
+    public string ProfileFile => Path.Combine(DevicePath, "pp_power_profile_mode");
+
+    public List<(int Index, string Name, bool Current)> ReadPowerProfiles()
+    {
+        var list = new List<(int, string, bool)>();
+        string? text = Sysfs.Read(ProfileFile);
+        if (string.IsNullOrWhiteSpace(text)) return list;
+        foreach (Match m in Regex.Matches(text, @"^\s*(\d+)\s+([A-Za-z0-9_]+)\s*(\*)?", RegexOptions.Multiline))
+        {
+            string name = m.Groups[2].Value;
+            if (name.Equals("CUSTOM", StringComparison.OrdinalIgnoreCase)) continue;
+            list.Add((int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), name, m.Groups[3].Success));
+        }
+
+        return list;
+    }
+
     public string LevelFile => Path.Combine(DevicePath, "power_dpm_force_performance_level");
 
     public string? FanCurveFile => Sysfs.FirstExisting(Path.Combine(DevicePath, "gpu_od", "fan_ctrl", "fan_curve"), Path.Combine(DevicePath, "fan_curve"));
@@ -237,6 +254,7 @@ public sealed class AmdGpu
         }
 
         caps.ZeroRpmSupported = ZeroRpmFile != null;
+        caps.PowerProfiles = ReadPowerProfiles().Select(p => p.Name).ToList();
         return caps;
     }
 
@@ -293,6 +311,8 @@ public sealed class AmdGpu
 
         var curve = ParseFanCurve(FanCurveFile);
         if (curve.Points.Count > 0) t.FanCurve = curve.Points;
+        var active = ReadPowerProfiles().FirstOrDefault(p => p.Current);
+        if (active.Name != null) t.PowerProfile = active.Name;
         if (ZeroRpmFile != null && Sysfs.Read(ZeroRpmFile) is { } z)
         {
             var m = Regex.Match(z, @"(?:FAN_ZERO_RPM_ENABLE:)?\s*(\d)");

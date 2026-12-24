@@ -445,6 +445,27 @@ public sealed class HardwareService : IDisposable
 
     private List<DisplayInfo> _displayCache = new();
 
+    public AdlxExtras ReadExtras()
+    {
+        try { return _session?.ReadExtras() ?? new AdlxExtras(); }
+        catch (Exception ex)
+        {
+            LogService.Warn($"ADLX extras: {ex.Message}");
+            return new AdlxExtras();
+        }
+    }
+
+    public AdlxResult SetExtra(Func<AdlxSession, AdlxResult> action)
+    {
+        if (_session == null) return AdlxResult.Unavailable;
+        try { return action(_session); }
+        catch (Exception ex)
+        {
+            LogService.Warn($"ADLX extras apply: {ex.Message}");
+            return AdlxResult.Fail;
+        }
+    }
+
     public List<DisplayInfo> ReadDisplays(bool log = true, bool light = false)
     {
         var list = _session?.ReadDisplays() ?? new List<DisplayInfo>();

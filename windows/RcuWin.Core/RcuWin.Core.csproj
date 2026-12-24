@@ -10,7 +10,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Version>0.4.1</Version>
+    <Version>0.4.2</Version>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <Platforms>AnyCPU;x64</Platforms>
   </PropertyGroup>
@@ -18,8 +18,7 @@
   <ItemGroup>
     <Compile Include="Shim\*.cs" />
     <Compile Include="..\..\RedControlUtility\Models\**\*.cs" LinkBase="Shared\Models" />
-    <Compile Include="..\..\RedControlUtility\Services\**\*.cs" LinkBase="Shared\Services"
-             Exclude="..\..\RedControlUtility\Services\TrayService.cs;..\..\RedControlUtility\Services\PackageService.cs;..\..\RedControlUtility\Services\LogoRenderer.cs;..\..\RedControlUtility\Services\TaskbarIdentity.cs;..\..\RedControlUtility\Services\ThemeService.cs" />
+    <Compile Include="..\..\RedControlUtility\Services\**\*.cs" LinkBase="Shared\Services" />
   </ItemGroup>
 
   <ItemGroup>

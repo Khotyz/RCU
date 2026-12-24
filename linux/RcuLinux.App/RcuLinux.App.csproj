@@ -9,7 +9,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>RedControlUtility.Linux.App</RootNamespace>
     <AssemblyName>rcu</AssemblyName>
-    <Version>0.4.1</Version>
+    <Version>0.4.2</Version>
     <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
     <InvariantGlobalization>false</InvariantGlobalization>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>

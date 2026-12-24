@@ -54,9 +54,11 @@ public sealed class TuningPage : PageBase
             return root;
         }
 
+        var extras = ExtrasCards.Tuning(RedControlUtility.App.Hardware.ReadExtras());
         if (!t.AnyTuning)
         {
             root.Children.Add(Ui.Banner(UiHelper.L("Tuning.Unsupported")));
+            if (extras != null) root.Children.Add(extras);
             return root;
         }
 
@@ -77,6 +79,7 @@ public sealed class TuningPage : PageBase
 
         if (Adv && t.VramSupported) root.Children.Add(VramCard(t, s));
         root.Children.Add(FanCard(t, s));
+        if (extras != null) root.Children.Add(extras);
         _loading = false;
         _footer = BuildFooter();
         HookUndo();

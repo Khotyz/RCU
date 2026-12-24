@@ -7,10 +7,20 @@ public static class ShaderCache
     public static IEnumerable<string> GlobalDirs()
     {
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        string cache = Environment.GetEnvironmentVariable("XDG_CACHE_HOME") ?? Path.Combine(home, ".cache");
-        yield return Path.Combine(cache, "mesa_shader_cache");
-        yield return Path.Combine(cache, "mesa_shader_cache_db");
-        yield return Path.Combine(cache, "radv_builtin_shaders");
+        var roots = new List<string>();
+        string? custom = Environment.GetEnvironmentVariable("MESA_SHADER_CACHE_DIR");
+        if (!string.IsNullOrWhiteSpace(custom)) roots.Add(custom);
+        string? xdg = Environment.GetEnvironmentVariable("XDG_CACHE_HOME");
+        roots.Add(string.IsNullOrWhiteSpace(xdg) ? Path.Combine(home, ".cache") : xdg);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string root in roots)
+        {
+            foreach (string name in new[] { "mesa_shader_cache", "mesa_shader_cache_db", "radv_builtin_shaders", "radv_builtin_shaders64", "radv_builtin_shaders32" })
+            {
+                string path = Path.Combine(root, name);
+                if (seen.Add(path)) yield return path;
+            }
+        }
     }
 
     public static IEnumerable<string> GameDirs(string source)

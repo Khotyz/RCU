@@ -21,6 +21,7 @@ public sealed class TuningPage : PageBase
     private int _left;
     private TuningSettings? _previous;
     private bool _loading;
+    private ComboBox? _profile;
 
     public override Control Build()
     {
@@ -71,6 +72,14 @@ public sealed class TuningPage : PageBase
             core.Children.Add(Ui.Row(UiHelper.L("Tuning.PowerLimit") + " (%)", _power, UiHelper.L("Tuning.PowerLimitTip")));
         }
 
+        if (caps.PowerProfiles.Count > 0)
+        {
+            var names = caps.PowerProfiles.Select(n => string.Join(" ", n.Split('_', StringSplitOptions.RemoveEmptyEntries).Select(w => char.ToUpperInvariant(w[0]) + w.Substring(1).ToLowerInvariant()))).ToList();
+            _profile = new ComboBox { ItemsSource = names, SelectedIndex = Math.Max(0, caps.PowerProfiles.FindIndex(n => n.Equals(_edit.PowerProfile, StringComparison.OrdinalIgnoreCase))), Width = 260, HorizontalAlignment = HorizontalAlignment.Left };
+            _profile.SelectionChanged += (_, _) => MarkPending();
+            core.Children.Add(Ui.Row(UiHelper.L("Linux.Tuning.PowerProfile"), _profile, UiHelper.L("Linux.Tuning.PowerProfileTip")));
+        }
+
         if (core.Children.Count > 0) root.Children.Add(Ui.Card(core));
 
         if (caps.FanSupported) root.Children.Add(FanCard(caps));
@@ -110,7 +119,11 @@ public sealed class TuningPage : PageBase
         {
             if (_loading) return;
             if (i == 1) SetCurve(OptimizedCurve(caps));
-            if (i == 0) SetCurve(Backend.Gpu!.ReadTuning().FanCurve ?? DefaultCurve(caps));
+            if (i == 0)
+            {
+                try { SetCurve(Backend.Gpu!.ReadTuning().FanCurve ?? DefaultCurve(caps)); }
+                catch (Exception ex) { LogService.Warn($"Fan preset: {ex.Message}"); SetCurve(DefaultCurve(caps)); }
+            }
         });
         panel.Children.Add(Ui.Row(UiHelper.L("Tuning.FanPreset"), combo, UiHelper.L("Tuning.FanPresetTip")));
         var holder = new ContentControl { Content = _curve };
@@ -184,6 +197,7 @@ public sealed class TuningPage : PageBase
         if (_power != null) t.PowerLimitPercent = (int)(_power.Value ?? 0);
         if (_curve != null) t.FanCurve = _curve.Points.Select(p => p.Clone()).ToList();
         if (_zero != null) t.ZeroRpm = _zero.IsChecked == true;
+        if (_profile != null && _profile.SelectedIndex >= 0) t.PowerProfile = Backend.Caps.PowerProfiles[_profile.SelectedIndex];
         return t;
     }
 

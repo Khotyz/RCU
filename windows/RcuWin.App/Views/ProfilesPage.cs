@@ -55,10 +55,6 @@ public sealed class ProfilesPage : PageBase
             Ui.Row(UiHelper.L("Profiles.Hotkey"), _hotkeyToggle, UiHelper.L("Profiles.HotkeyTip")),
             Ui.Row(UiHelper.L("Settings.OverlayHotkeyKeys"), _hotkey))));
 
-        root.Children.Add(Ui.Card(Ui.Stack(10,
-            Ui.Section(UiHelper.L("Profiles.Reset")),
-            Ui.Wrap(Ui.Button(UiHelper.L("Profiles.ResetColor"), ResetColor)))));
-
         Load();
         return root;
     }
@@ -433,14 +429,5 @@ public sealed class ProfilesPage : PageBase
             LogService.Error($"Import Adrenalin: {ex.Message}");
             MainWindow.Toast(UiHelper.L("Profiles.Failed") + " " + ex.Message, true);
         }
-    }
-
-    private static void ResetColor()
-    {
-        var p = RedControlUtility.App.CurrentProfile;
-        p.ColorProfile = "Default";
-        p.CustomGamma = p.CustomRed = p.CustomGreen = p.CustomBlue = 1.0;
-        bool ok = RedControlUtility.App.DisplayColor.ApplyColorProfile("Default");
-        MainWindow.Toast(UiHelper.L(ok ? "Profiles.ColorReset" : "Display.GammaFailed"), !ok);
     }
 }

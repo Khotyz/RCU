@@ -110,9 +110,12 @@ public sealed class DisplayPage : PageBase
             SliderLine("Blue", "Display.Blue", false));
         root.Children.Add(Ui.Card(gamma));
 
+        var video = ExtrasCards.Video(RedControlUtility.App.Hardware.ReadExtras());
+        if (video != null) root.Children.Add(video);
+
         _pending = new TextBlock { Foreground = Skin.Muted, VerticalAlignment = VerticalAlignment.Center };
         _apply = Ui.Button(UiHelper.L("Common.Apply"), () => _ = ApplyAsync(), true, UiHelper.L("Common.ApplyTip"));
-        var buttons = Ui.Horizontal(8, Ui.Button(UiHelper.L("Common.ReloadFromDriver"), LoadAll, false, UiHelper.L("Common.ReloadFromDriverTip")), _apply);
+        var buttons = Ui.Horizontal(8, Ui.Button(UiHelper.L("Profiles.ResetColor"), ResetColor), Ui.Button(UiHelper.L("Common.ReloadFromDriver"), LoadAll, false, UiHelper.L("Common.ReloadFromDriverTip")), _apply);
         var bar = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         bar.Children.Add(_pending);
         Grid.SetColumn(buttons, 1);
@@ -172,6 +175,15 @@ public sealed class DisplayPage : PageBase
         grid.Children.Add(value);
         ToolTip.SetTip(grid, UiHelper.L(key + "Tip"));
         return grid;
+    }
+
+    private static void ResetColor()
+    {
+        var p = RedControlUtility.App.CurrentProfile;
+        p.ColorProfile = "Default";
+        p.CustomGamma = p.CustomRed = p.CustomGreen = p.CustomBlue = 1.0;
+        bool ok = RedControlUtility.App.DisplayColor.ApplyColorProfile("Default");
+        MainWindow.Toast(UiHelper.L(ok ? "Profiles.ColorReset" : "Display.GammaFailed"), !ok);
     }
 
     private void LoadAll()
