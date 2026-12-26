@@ -15,6 +15,18 @@ public static class UpdateService
     public const string Repo = "RCU";
 
     public const string StageDownload = "download";
+    private static string InstallerLanguage() => (App.Localization.Language ?? string.Empty).ToLowerInvariant() switch
+    {
+        var l when l.StartsWith("pt") => "brazilianportuguese",
+        var l when l.StartsWith("es") => "spanish",
+        var l when l.StartsWith("zh") => "simplifiedchinese",
+        _ => "english"
+    };
+
+    public static string StageText(UpdateProgress p) => p.Stage == StageDownload
+        ? UiHelper.L("Update.Step.Download", p.Percent, p.Bytes / 1048576, p.Total / 1048576)
+        : UiHelper.L("Update.Step." + p.Stage);
+
     public const string StageDownloaded = "downloaded";
     public const string StageLaunch = "launch";
     public const string StageLaunched = "launched";
@@ -256,7 +268,7 @@ public static class UpdateService
             Process.Start(new ProcessStartInfo
             {
                 FileName = file,
-                Arguments = installer ? "/SILENT /SUPPRESSMSGBOXES /CLOSEAPPLICATIONS" : string.Empty,
+                Arguments = installer ? $"/SILENT /SUPPRESSMSGBOXES /CLOSEAPPLICATIONS /LANG={InstallerLanguage()}" : string.Empty,
                 UseShellExecute = true,
                 Verb = installer ? "runas" : string.Empty
             });

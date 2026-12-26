@@ -8,7 +8,7 @@
     <AssemblyName>RcuLinux.Core</AssemblyName>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>0.4.2</Version>
+    <Version>0.4.3</Version>
     <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
   </PropertyGroup>
 

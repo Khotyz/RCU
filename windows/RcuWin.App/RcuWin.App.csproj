@@ -12,7 +12,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>RedControlUtility.Desktop</RootNamespace>
     <AssemblyName>RedControlUtility</AssemblyName>
-    <Version>0.4.2</Version>
+    <Version>0.4.3</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>..\..\RedControlUtility\Assets\AppIcon.ico</ApplicationIcon>

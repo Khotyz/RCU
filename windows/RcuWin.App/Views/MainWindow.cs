@@ -141,6 +141,7 @@ public sealed class MainWindow : Window
         });
         UpdateService.Found += _ => Dispatcher.UIThread.Post(() => { _showUpdate = true; RefreshBanners(); });
         DriverCheckService.Found += _ => Dispatcher.UIThread.Post(() => { _showDriver = true; RefreshBanners(); });
+        SessionRecorderService.Attach();
         RedControlUtility.App.Engine.ActiveChanged += p => Dispatcher.UIThread.Post(() => OnEngineActiveChanged(p));
         HotkeyService.Shared.Pressed += slot => Dispatcher.UIThread.Post(() =>
         {
@@ -473,7 +474,7 @@ public sealed class MainWindow : Window
         if (info == null) return;
         _showUpdate = false;
         RefreshBanners();
-        var progress = new Progress<UpdateProgress>(p => Toast(p.Stage == UpdateService.StageDownload ? UiHelper.L("Update.Step.Download", p.Percent, p.Bytes / 1048576, p.Total / 1048576) : p.Stage));
+        var progress = new Progress<UpdateProgress>(p => Toast(UpdateService.StageText(p)));
         var (ok, message) = await UpdateService.InstallAsync(info, progress);
         Toast(ok ? UiHelper.L("Update.Started") : UiHelper.L("Update.Failed") + " " + message, !ok);
         if (!ok)

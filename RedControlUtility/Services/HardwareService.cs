@@ -5,7 +5,7 @@ using RedControlUtility.Services.Adlx;
 
 namespace RedControlUtility.Services;
 
-public sealed class HardwareService : IDisposable
+public sealed partial class HardwareService : IDisposable
 {
     private AdlxSession? _session;
     private AdlLegacySession? _adl;
@@ -17,11 +17,11 @@ public sealed class HardwareService : IDisposable
     public GpuInfo CurrentGpu { get; private set; } = new();
     public GpuCapabilities Caps { get; private set; } = new();
     public IReadOnlyList<GpuInfo> AllGpus => _gpus;
-    public bool AdlxAvailable => _session != null;
+    public bool AdlxAvailable => _session != null || _demo;
     public bool LegacySensors => _adl != null;
-    public string BackendName => _session?.BackendName ?? (_overdrive != null ? "AMD Display Library Overdrive N" :
+    public string BackendName => _demo ? "AMD ADLX" : _session?.BackendName ?? (_overdrive != null ? "AMD Display Library Overdrive N" :
         _adl != null ? UiHelper.L("Backend.LegacyAdl") : UiHelper.L("Backend.ReadOnly"));
-    public string AdlxVersion => _session?.AdlxVersion ?? string.Empty;
+    public string AdlxVersion => _demo ? "1.4" : _session?.AdlxVersion ?? string.Empty;
     public string InitReport { get; private set; } = string.Empty;
 
     public TuningSettings? TuningBaseline { get; private set; }
@@ -36,6 +36,12 @@ public sealed class HardwareService : IDisposable
 
     private void InitializeCore(AdlxBackendKind kind, int gpuIndex)
     {
+        if (DemoRequested())
+        {
+            LoadDemo();
+            return;
+        }
+
         _session?.Dispose();
         _session = null;
         _adl?.Dispose();
@@ -234,6 +240,7 @@ public sealed class HardwareService : IDisposable
 
     public MetricsSnapshot ReadMetrics()
     {
+        if (_demo) return DemoMetrics();
         lock (_tuningLock)
         {
             var metrics = _session?.ReadMetrics();
@@ -261,6 +268,7 @@ public sealed class HardwareService : IDisposable
 
     public GraphicsSettings ReadGraphics()
     {
+        if (_demo) return DemoGraphics();
         if (_session == null) return new GraphicsSettings();
         var s = _session.ReadGraphics(out var caps);
         PatchEnhancedSyncCaps(caps, s);
@@ -378,6 +386,7 @@ public sealed class HardwareService : IDisposable
 
     public TuningSettings ReadTuning()
     {
+        if (_demo) return DemoTuning();
         lock (_tuningLock)
         {
             var settings = _session?.ReadTuning(_adlxTuning) ?? new TuningSettings();
@@ -447,6 +456,7 @@ public sealed class HardwareService : IDisposable
 
     public AdlxExtras ReadExtras()
     {
+        if (_demo) return DemoExtras();
         try { return _session?.ReadExtras() ?? new AdlxExtras(); }
         catch (Exception ex)
         {
@@ -468,6 +478,7 @@ public sealed class HardwareService : IDisposable
 
     public List<DisplayInfo> ReadDisplays(bool log = true, bool light = false)
     {
+        if (_demo) return DemoDisplays();
         var list = _session?.ReadDisplays() ?? new List<DisplayInfo>();
         bool adlxComplete = light && list.Count > 0 && list.All(d => d.Caps.FreeSync && d.Caps.GpuScaling);
         if (!adlxComplete) MergeAdlFreeSync(list, log);

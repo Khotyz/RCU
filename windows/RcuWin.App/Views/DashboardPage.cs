@@ -37,6 +37,7 @@ public sealed class DashboardPage : PageBase
     private VStack _vrrPanel = new() { Spacing = 6 };
     private Border _checkCard = new();
     private Button _record = new();
+    private Button _lastSession = new();
     private TextBlock _window = new();
     private DispatcherTimer? _vrrTimer;
     private string _vrrSignature = string.Empty;
@@ -218,15 +219,42 @@ public sealed class DashboardPage : PageBase
         ToolTip.SetTip(_record, UiHelper.L("History.RecordTip"));
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         header.Children.Add(Ui.Section(UiHelper.L("History.Title")));
-        var right = Ui.Horizontal(12, _window, _record);
+        _lastSession = new Button { FontSize = 12, Padding = new Thickness(10, 2), Content = UiHelper.L("History.LastSession") };
+        _lastSession.Click += (_, _) => OpenLastSession();
+        ToolTip.SetTip(_lastSession, UiHelper.L("History.LastSessionTip"));
+        _lastSession.IsVisible = SessionRecorderService.LatestReport() != null;
+        var right = Ui.Horizontal(12, _window, _lastSession, _record);
         Grid.SetColumn(right, 1);
         header.Children.Add(right);
         return Ui.Card(Ui.Stack(8, header, grid));
     }
 
+    private void OpenLastSession()
+    {
+        string? report = SessionRecorderService.LatestReport();
+        if (report == null)
+        {
+            _lastSession.IsVisible = false;
+            return;
+        }
+
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(report) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            LogService.Warn($"Open session report: {ex.Message}");
+        }
+    }
+
     private void UpdateRecordButton() => _record.Content = UiHelper.L(SensorRecorderService.IsRecording ? "History.StopRecord" : "History.Record");
 
-    private void OnRecorderChanged() => Dispatcher.UIThread.Post(UpdateRecordButton);
+    private void OnRecorderChanged() => Dispatcher.UIThread.Post(() =>
+    {
+        UpdateRecordButton();
+        _lastSession.IsVisible = SessionRecorderService.LatestReport() != null;
+    });
 
     private async Task RecordAsync()
     {

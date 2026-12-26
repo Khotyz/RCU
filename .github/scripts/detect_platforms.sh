@@ -35,6 +35,7 @@ case "$force" in
           linux/*)
             if real_change "$f"; then linux=true; fi
             ;;
+          windows/RcuWin.Shots/*) ;;
           installer/*|windows/*)
             if real_change "$f"; then windows=true; fi
             ;;

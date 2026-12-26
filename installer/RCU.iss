@@ -23,7 +23,8 @@
 AppId={{7D3C2B61-5E0A-4F7B-9B1D-2A6C4E8F1A93}
 AppName={#AppName}
 AppVersion={#AppVersion}
-AppVerName={#AppName} {#AppVersion}
+AppVerName={#AppName}
+UninstallDisplayName={#AppName}
 AppPublisher=Khotyz
 AppPublisherURL=https://github.com/Khotyz/RCU
 AppSupportURL=https://github.com/Khotyz/RCU/issues

@@ -172,6 +172,7 @@ public sealed class SettingsPage : PageBase
         };
 
         var export = Ui.Button(UiHelper.L("Settings.ExportAll"), () => _ = ExportAllAsync(), false, UiHelper.L("Settings.ExportAllTip"));
+        var factory = Ui.Button(UiHelper.L("Settings.FactoryReset"), () => _ = FactoryResetAsync(), false, UiHelper.L("Settings.FactoryResetTip"));
         var import = Ui.Button(UiHelper.L("Settings.ImportAll"), () => _ = ImportAllAsync(), false, UiHelper.L("Settings.ImportAllTip"));
 
         return Ui.Card(Ui.Stack(8,
@@ -186,7 +187,7 @@ public sealed class SettingsPage : PageBase
             Ui.Row(UiHelper.L("Settings.AutoRevert"), autoRevert, UiHelper.L("Settings.AutoRevertTip")),
             Ui.Row(UiHelper.L("Settings.LiveUndervolt"), _liveUv, UiHelper.L("Settings.LiveUndervoltTip")),
             Ui.Banner(UiHelper.L("Settings.LiveWarnTitle") + ". " + UiHelper.L("Settings.LiveWarnBanner")),
-            Wrap(export, import)));
+            Wrap(export, import, factory)));
     }
 
     private static Control SliderLine(string label, Slider slider, TextBlock value)
@@ -634,7 +635,7 @@ public sealed class SettingsPage : PageBase
             _versionText.Text = UiHelper.L("Settings.UpdateFound", v);
             bool yes = await Dialogs.ConfirmAsync(UiHelper.L("Update.Available", v), UiHelper.L("Update.Confirm", v), UiHelper.L("Update.Download"));
             if (!yes) return;
-            var progress = new Progress<UpdateProgress>(p => MainWindow.Toast(p.Stage == UpdateService.StageDownload ? UiHelper.L("Update.Step.Download", p.Percent, p.Bytes / 1048576, p.Total / 1048576) : p.Stage));
+            var progress = new Progress<UpdateProgress>(p => MainWindow.Toast(UpdateService.StageText(p)));
             var (ok, message) = await UpdateService.InstallAsync(newer, progress);
             MainWindow.Toast(ok ? UiHelper.L("Update.Started") : UiHelper.L("Update.Failed") + " " + message, !ok);
         }
@@ -674,7 +675,8 @@ public sealed class SettingsPage : PageBase
             Ui.Button(UiHelper.L("Settings.CopyDiag"), () => _ = CopyDiagAsync(), false, UiHelper.L("Settings.CopyDiagTip")),
             Ui.Button(UiHelper.L("Settings.OpenLogs"), OpenLogs, false, UiHelper.L("Settings.OpenLogsTip")),
             Ui.Button(UiHelper.L("Settings.Report"), () => _ = ReportAsync(), false, UiHelper.L("Settings.ReportTip")));
-        return Ui.Card(Ui.Stack(8, expander, buttons));
+        var sessions = Ui.Toggle(S.RecordSessions, v => Commit(() => S.RecordSessions = v), UiHelper.L("Settings.RecordSessionsTip"));
+        return Ui.Card(Ui.Stack(8, expander, Ui.Row(UiHelper.L("Settings.RecordSessions"), sessions, UiHelper.L("Settings.RecordSessionsTip")), buttons));
     }
 
     private Control HistoryCard()
@@ -771,6 +773,7 @@ public sealed class SettingsPage : PageBase
             string path = await Task.Run(() => ReportService.Create(RedControlUtility.App.Hardware.BuildDiagnostics()));
             Process.Start(new ProcessStartInfo { FileName = "explorer.exe", Arguments = $"/select,\"{path}\"", UseShellExecute = true });
             MainWindow.Toast(UiHelper.L("Settings.ReportDone") + " " + path);
+            Process.Start(new ProcessStartInfo { FileName = "https://github.com/Khotyz/RCU/issues/new?template=bug_report.yml", UseShellExecute = true });
         }
         catch (Exception ex)
         {
@@ -793,6 +796,23 @@ public sealed class SettingsPage : PageBase
         {
             LogService.Error($"Export all: {ex.Message}");
             MainWindow.Toast(UiHelper.L("Backup.ExportFailed") + " " + ex.Message, true);
+        }
+    }
+
+    private static async Task FactoryResetAsync()
+    {
+        try
+        {
+            bool yes = await Dialogs.ConfirmAsync(UiHelper.L("Settings.FactoryReset"), UiHelper.L("Settings.FactoryResetConfirm"), UiHelper.L("Settings.FactoryResetAction"));
+            if (!yes) return;
+            await Task.Run(FactoryResetService.Run);
+            if (Dialogs.Owner is MainWindow w) w.RestartSelf();
+            else MainWindow.Toast(UiHelper.L("Settings.FactoryResetDone"));
+        }
+        catch (Exception ex)
+        {
+            LogService.Error($"Factory reset: {ex.Message}");
+            MainWindow.Toast(UiHelper.L("Settings.FactoryResetFailed") + " " + ex.Message, true);
         }
     }
 

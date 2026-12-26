@@ -32,6 +32,7 @@ public sealed class AppSettings
     public bool AutoRevertTuning { get; set; } = true;
 
     public bool MinimizeToTray { get; set; }
+    public bool RecordSessions { get; set; }
     public bool NavPaneOpen { get; set; } = true;
 
     public bool OverheatWarn { get; set; }
