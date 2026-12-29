@@ -182,6 +182,19 @@ public sealed class DashboardPage : PageBase
                 card.IsVisible = v != null || def.TitleKey is "Stat.GpuUsage" or "Stat.GpuClock" or "Stat.TempEdge" or "Stat.Power";
                 value.Text = v == null ? "—" : v.Value.ToString(def.Format);
                 bar.Value = v == null ? 0 : Math.Clamp(v.Value / def.Max * 100, 0, 100);
+                double? limit = def.TitleKey switch
+                {
+                    "Stat.TempEdge" => m.TempEdgeLimitC ?? 100,
+                    "Stat.TempHotspot" => m.TempHotspotLimitC ?? 110,
+                    "Stat.TempMemory" => m.TempMemoryLimitC ?? 100,
+                    _ => null
+                };
+                if (limit != null)
+                {
+                    IBrush heat = v == null ? Skin.Text : v >= limit - 10 ? Skin.Bad : v >= limit - 25 ? Skin.Warn : Skin.Text;
+                    value.Foreground = heat;
+                    bar.Foreground = v != null && v >= limit - 25 ? heat : Skin.Accent;
+                }
             }
 
             foreach (var c in _charts) c.Refresh();

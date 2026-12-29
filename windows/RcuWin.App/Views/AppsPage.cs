@@ -49,7 +49,7 @@ public sealed partial class AppsPage : PageBase
     private Image _appIcon = null!;
     private ToggleSwitch _enabled = null!;
     private Button _fsrEnable = null!;
-    private ComboBox _antiLag = null!, _afmf = null!, _fsr = null!, _enhSync = null!, _chill = null!, _frtc = null!, _ris = null!, _rsr = null!, _boost = null!;
+    private ComboBox _antiLag = null!, _afmf = null!, _fsr = null!, _fsrFg = null!, _enhSync = null!, _chill = null!, _frtc = null!, _ris = null!, _rsr = null!, _boost = null!;
     private ComboBox _mlaa = null!, _af = null!, _tripleBuffer = null!, _surfaceFormat = null!, _vsync = null!, _power = null!;
     private ComboBox _aaMode = null!, _aaMethod = null!, _aaLevel = null!, _afLevel = null!, _tess = null!, _tessLevel = null!;
     private ComboBox _dispTemp = null!, _dispScaling = null!, _dispVsr = null!, _dispRefresh = null!;
@@ -233,7 +233,15 @@ public sealed partial class AppsPage : PageBase
         g.Children.Add(t);
     }
 
-    private static void GridRow(Grid g, string label, string? tip, Control c1, Control? c2 = null)
+    private readonly Dictionary<Control, Control[]> RowParts = new();
+
+    private void SetRowVisible(Control key, bool visible)
+    {
+        if (!RowParts.TryGetValue(key, out var parts)) return;
+        foreach (var part in parts) part.IsVisible = visible;
+    }
+
+    private void GridRow(Grid g, string label, string? tip, Control c1, Control? c2 = null)
     {
         int r = AddRowDef(g);
         var text = Ui.Label(label);
@@ -243,6 +251,7 @@ public sealed partial class AppsPage : PageBase
         if (tip != null) ToolTip.SetTip(text, tip);
         Grid.SetRow(text, r);
         g.Children.Add(text);
+        RowParts[c1] = c2 == null ? new Control[] { text, c1 } : new Control[] { text, c1, c2 };
         c1.Margin = new Thickness(0, 4, 10, 0);
         c1.VerticalAlignment = VerticalAlignment.Center;
         if (tip != null) ToolTip.SetTip(c1, tip);
@@ -333,6 +342,7 @@ public sealed partial class AppsPage : PageBase
         _antiLag = TriCombo();
         _afmf = TriCombo();
         _fsr = TriCombo();
+        _fsrFg = TriCombo();
         _rsr = TriCombo();
         _ris = TriCombo();
         _boost = TriCombo();
@@ -371,7 +381,7 @@ public sealed partial class AppsPage : PageBase
         _dispTempEd = Editor();
 
         _fsrNote = new TextBlock { FontSize = 12, Opacity = 0.85, Foreground = Skin.Text, TextWrapping = TextWrapping.Wrap, IsVisible = false };
-        _fsrEnable = new Button { Content = L("Fsr.Enable"), Background = Skin.Accent, Foreground = Brushes.White, IsVisible = false, HorizontalAlignment = HorizontalAlignment.Left };
+        _fsrEnable = new Button { Content = new TextBlock { Text = L("Fsr.Enable"), TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center }, Background = Skin.Accent, Foreground = Skin.OnAccent, IsVisible = false, HorizontalAlignment = HorizontalAlignment.Stretch };
         ToolTip.SetTip(_fsrEnable, L("Fsr.EnableTip"));
         _fsrEnable.Click += (_, _) => _fsr.SelectedIndex = 1;
         var fsrExtra = Ui.Stack(4, _fsrNote, _fsrEnable);
@@ -391,6 +401,7 @@ public sealed partial class AppsPage : PageBase
         GridRow(main, L("Feature.AntiLag"), L("Tip.AntiLag"), _antiLag);
         GridRow(main, L("Feature.Afmf"), L("Tip.Afmf"), _afmf);
         GridRow(main, L("Feature.Fsr"), L("Tip.Fsr"), _fsr, fsrExtra);
+        GridRow(main, L("Feature.FsrFg"), L("Tip.FsrFg"), _fsrFg);
         GridRow(main, L("Feature.Rsr"), L("Tip.Rsr"), _rsr, Tip(_rsrEd, "Tip.RsrLevel"));
         GridRow(main, L("Feature.Ris"), L("Tip.Ris"), _ris, Tip(_risEd, "Tip.RisLevel"));
         GridRow(main, L("Feature.Boost"), L("Tip.Boost"), _boost, Tip(_boostEd, "Tip.BoostRes"));
@@ -648,7 +659,7 @@ public sealed partial class AppsPage : PageBase
         row.Children.Add(texts);
         if (ReferenceEquals(Core.Engine.Active, a))
         {
-            var dot = new Ellipse { Width = 9, Height = 9, Fill = new SolidColorBrush(Color.FromRgb(0x6C, 0xCB, 0x5F)), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
+            var dot = new Ellipse { Width = 9, Height = 9, Fill = Skin.Good, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
             ToolTip.SetTip(dot, L("Apps.ActiveDot"));
             Grid.SetColumn(dot, 2);
             row.Children.Add(dot);
@@ -751,7 +762,7 @@ public sealed partial class AppsPage : PageBase
         IBrush brush = state switch
         {
             FsrUpgradeState.Supported or FsrUpgradeState.Native or FsrUpgradeState.OptiScaler => Skin.Accent,
-            FsrUpgradeState.NonStandard or FsrUpgradeState.DriverUnsupported or FsrUpgradeState.NoGpu => new SolidColorBrush(Color.FromRgb(0xF7, 0xB8, 0x4B)),
+            FsrUpgradeState.NonStandard or FsrUpgradeState.DriverUnsupported or FsrUpgradeState.NoGpu => Skin.Warn,
             _ => Skin.Muted
         };
         _fsrNote.Inlines!.Clear();
@@ -841,6 +852,7 @@ public sealed partial class AppsPage : PageBase
             _antiLag.SelectedIndex = BoolToTri(g.AntiLag);
             _afmf.SelectedIndex = BoolToTri(g.Afmf);
             _fsr.SelectedIndex = BoolToTri(g.Fsr);
+            _fsrFg.SelectedIndex = BoolToTri(g.FsrFg);
             _enhSync.SelectedIndex = BoolToTri(g.EnhancedSync);
             _chill.SelectedIndex = BoolToTri(g.Chill);
             _chillMinEd.SetValue(Def(g.ChillMinFps, DefChillMin));
@@ -876,6 +888,16 @@ public sealed partial class AppsPage : PageBase
             var c = Core.Hardware.Caps.Graphics;
             _antiLag.IsEnabled = c.AntiLag;
             _afmf.IsEnabled = c.Afmf;
+            _fsrFg.IsEnabled = c.FsrFg;
+            SetRowVisible(_antiLag, c.AntiLag);
+            SetRowVisible(_afmf, c.Afmf);
+            SetRowVisible(_fsrFg, c.FsrFg);
+            SetRowVisible(_rsr, c.Rsr);
+            SetRowVisible(_ris, c.ImageSharpening);
+            SetRowVisible(_boost, c.Boost);
+            SetRowVisible(_frtc, c.Frtc);
+            SetRowVisible(_chill, c.Chill);
+            SetRowVisible(_enhSync, c.EnhancedSync);
 
             bool fsrGpu = Core.Hardware.CurrentGpu.Architecture.SupportsFsr4();
             bool fsrDb = !c.Fsr && fsrGpu && FsrCompatService.DriverSupported();
@@ -1011,6 +1033,7 @@ public sealed partial class AppsPage : PageBase
         g.AntiLag = TriToBool(_antiLag.SelectedIndex);
         g.Afmf = TriToBool(_afmf.SelectedIndex);
         g.Fsr = TriToBool(_fsr.SelectedIndex);
+        g.FsrFg = TriToBool(_fsrFg.SelectedIndex);
         g.EnhancedSync = TriToBool(_enhSync.SelectedIndex);
         g.Chill = TriToBool(_chill.SelectedIndex);
         bool chillOn = _chill.SelectedIndex == 1, risOn = _ris.SelectedIndex == 1, rsrOn = _rsr.SelectedIndex == 1, boostOn = _boost.SelectedIndex == 1;

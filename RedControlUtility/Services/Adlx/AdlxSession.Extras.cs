@@ -14,6 +14,12 @@ public sealed partial class AdlxSession
         public const int UpscaleRange = 5, UpscaleSharpness = 6, UpscaleSet = 7, UpscaleSetSharpness = 8;
         public const int VgmSupported = 3, VgmGetOption = 5, VgmGetOptions = 6, VgmSetOption = 7;
         public const int OptionName = 3, OptionCarved = 5;
+        public const int SystemPower = 3, PowerSmartShiftMax = 4, PowerSmartShiftEco = 5;
+        public const int SsmBiasMode = 4, SsmSetBiasMode = 5, SsmRange = 6, SsmBias = 7, SsmSetBias = 8;
+        public const int TuningSupportedAuto = 6, TuningGetAuto = 12;
+        public const int AutoSupportedUv = 3, AutoStartUv = 9;
+        public const int DisplayVariBright = 19, VariSupported = 3, VariEnabled = 4, VariSetEnabled = 5, VariLevelCurrent = 6, VariLevelSet = 11;
+        public const int VariLevels = 5;
     }
 
     private bool ExtraBlocked(string name)
@@ -80,6 +86,36 @@ public sealed partial class AdlxSession
         return typed;
     }
 
+    private AdlxObject? PowerFeature(int slot)
+    {
+        using var power = SystemInterface("IADLXSystem2", ExtraSlot.SystemPower);
+        if (power == null) return null;
+        using var typed = power.Query("IADLXPowerTuningServices1");
+        var src = typed ?? power;
+        return src.GetPtr(slot, out IntPtr p).Succeeded() && p != IntPtr.Zero ? new AdlxObject(p) : null;
+    }
+
+    private AdlxObject? AutoTuning()
+    {
+        if (_tuning == null || _gpu == null) return null;
+        if (!_tuning.GetBoolWith(ExtraSlot.TuningSupportedAuto, _gpu.Ptr, out bool supported).Succeeded() || !supported) return null;
+        if (!_tuning.GetPtrWith(ExtraSlot.TuningGetAuto, _gpu.Ptr, out IntPtr p).Succeeded() || p == IntPtr.Zero) return null;
+        var raw = new AdlxObject(p);
+        var typed = raw.Query("IADLXGPUAutoTuning");
+        if (typed == null) return raw;
+        raw.Dispose();
+        return typed;
+    }
+
+    private AdlxObject? VariBrightFeature(AdlxObject display)
+    {
+        using var s2 = _displays?.Query("IADLXDisplayServices2");
+        var src = s2 ?? _displays;
+        if (src == null) return null;
+        if (!src.GetPtrWith(ExtraSlot.DisplayVariBright, display.Ptr, out IntPtr p).Succeeded() || p == IntPtr.Zero) return null;
+        return new AdlxObject(p);
+    }
+
     private AdlxObject? VgmFeature() => SystemInterface("IADLXSystem3", ExtraSlot.SystemVgm);
 
     public AdlxExtras ReadExtras()
@@ -135,13 +171,67 @@ public sealed partial class AdlxSession
                 return true;
             });
 
-            ExtraGuard("sam", false, () =>
+            ExtraGuard("smartshift", false, () =>
             {
-                using var f = GetSam();
-                if (f == null || !f.Supported(ExtraSlot.FeatureSupported)) return false;
-                e.Sam = true;
-                if (f.GetBool(ExtraSlot.FeatureEnabled, out bool on).Succeeded()) e.SamOn = on;
+                using (var m = PowerFeature(ExtraSlot.PowerSmartShiftMax))
+                {
+                    if (m != null && m.Supported(ExtraSlot.FeatureSupported) && m.GetRange(ExtraSlot.SsmRange, out var range).Succeeded() && range.IsValid)
+                    {
+                        e.SmartShiftMax = true;
+                        e.SmartShiftMin = range.Min;
+                        e.SmartShiftHigh = range.Max;
+                        if (m.GetInt(ExtraSlot.SsmBiasMode, out int mode).Succeeded()) e.SmartShiftAuto = mode == 0;
+                        if (m.GetInt(ExtraSlot.SsmBias, out int bias).Succeeded()) e.SmartShiftBias = range.Clamp(bias);
+                    }
+                }
+
+                using (var eco = PowerFeature(ExtraSlot.PowerSmartShiftEco))
+                {
+                    if (eco != null && eco.Supported(ExtraSlot.FeatureSupported))
+                    {
+                        e.SmartShiftEco = true;
+                        if (eco.GetBool(ExtraSlot.FeatureEnabled, out bool on).Succeeded()) e.SmartShiftEcoOn = on;
+                    }
+                }
+
                 return true;
+            });
+
+            ExtraGuard("autotune", false, () =>
+            {
+                using var a = AutoTuning();
+                if (a == null) return false;
+                e.AutoUndervolt = a.Supported(ExtraSlot.AutoSupportedUv);
+                e.AutoOverclockGpu = a.Supported(ExtraSlot.AutoSupportedUv + 1);
+                e.AutoOverclockVram = a.Supported(ExtraSlot.AutoSupportedUv + 2);
+                return e.AnyAuto;
+            });
+
+            ExtraGuard("varibright", false, () =>
+            {
+                var handles = DisplayHandles();
+                try
+                {
+                    foreach (var d in handles)
+                    {
+                        using var v = VariBrightFeature(d);
+                        if (v == null || !v.Supported(ExtraSlot.VariSupported)) continue;
+                        e.VariBright = true;
+                        if (v.GetBool(ExtraSlot.VariEnabled, out bool on).Succeeded()) e.VariBrightOn = on;
+                        for (int i = 0; i < ExtraSlot.VariLevels; i++)
+                        {
+                            if (v.GetBool(ExtraSlot.VariLevelCurrent + i, out bool cur).Succeeded() && cur) e.VariBrightLevel = i;
+                        }
+
+                        break;
+                    }
+                }
+                finally
+                {
+                    foreach (var d in handles) d.Dispose();
+                }
+
+                return e.VariBright;
             });
 
             ExtraGuard("vgm", false, () =>
@@ -228,6 +318,73 @@ public sealed partial class AdlxSession
             finally
             {
                 foreach (var item in items) item.Dispose();
+            }
+        }
+    }
+
+    public AdlxResult SetSmartShiftMode(bool auto)
+    {
+        lock (_sync)
+        {
+            using var m = PowerFeature(ExtraSlot.PowerSmartShiftMax);
+            return m == null ? AdlxResult.NotSupported : m.SetInt(ExtraSlot.SsmSetBiasMode, auto ? 0 : 1);
+        }
+    }
+
+    public AdlxResult SetSmartShiftBias(int bias)
+    {
+        lock (_sync)
+        {
+            using var m = PowerFeature(ExtraSlot.PowerSmartShiftMax);
+            if (m == null) return AdlxResult.NotSupported;
+            var r = m.SetInt(ExtraSlot.SsmSetBiasMode, 1);
+            return r.Succeeded() ? m.SetInt(ExtraSlot.SsmSetBias, bias) : r;
+        }
+    }
+
+    public AdlxResult SetSmartShiftEco(bool on)
+    {
+        lock (_sync)
+        {
+            using var eco = PowerFeature(ExtraSlot.PowerSmartShiftEco);
+            return eco == null ? AdlxResult.NotSupported : eco.SetBool(ExtraSlot.FeatureSetEnabled, on);
+        }
+    }
+
+    public AdlxResult StartAutoTuning(int kind)
+    {
+        if (kind < 0 || kind > 2) return AdlxResult.InvalidArgs;
+        lock (_sync)
+        {
+            using var a = AutoTuning();
+            if (a == null) return AdlxResult.NotSupported;
+            if (!a.Supported(ExtraSlot.AutoSupportedUv + kind)) return AdlxResult.NotSupported;
+            return a.Invoke(ExtraSlot.AutoStartUv + kind);
+        }
+    }
+
+    public AdlxResult SetVariBright(bool on, int level)
+    {
+        lock (_sync)
+        {
+            var handles = DisplayHandles();
+            try
+            {
+                AdlxResult last = AdlxResult.NotSupported;
+                foreach (var d in handles)
+                {
+                    using var v = VariBrightFeature(d);
+                    if (v == null || !v.Supported(ExtraSlot.VariSupported)) continue;
+                    last = v.SetBool(ExtraSlot.VariSetEnabled, on);
+                    if (last.Succeeded() && on && level >= 0 && level < ExtraSlot.VariLevels) last = v.Invoke(ExtraSlot.VariLevelSet + level);
+                    break;
+                }
+
+                return last;
+            }
+            finally
+            {
+                foreach (var d in handles) d.Dispose();
             }
         }
     }

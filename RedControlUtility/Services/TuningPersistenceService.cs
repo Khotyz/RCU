@@ -10,6 +10,7 @@ public sealed class TuningPersistenceService : IDisposable
     private int _busy;
     private DateTime _retryAfter = DateTime.MinValue;
     private int _failures;
+    private readonly Queue<DateTime> _drifts = new();
     private static readonly List<TuningSettings> History = new();
     private static DateTime _lastSnapshot = DateTime.MinValue;
 
@@ -113,6 +114,7 @@ public sealed class TuningPersistenceService : IDisposable
 
     private void Check()
     {
+        if (DateTime.UtcNow < UiHelper.AutoTuneUntilUtc) return;
         if (App.RecoveredFromCrash || App.ArchMismatchPending || _failures >= MaxFailures || DateTime.UtcNow < _retryAfter) return;
         if (DateTime.UtcNow - UiHelper.LastTuningApplyUtc < TimeSpan.FromSeconds(5)) return;
         if (File.Exists(AppPaths.PendingFlag)) return;
@@ -134,6 +136,15 @@ public sealed class TuningPersistenceService : IDisposable
             {
                 _failures = 0;
                 LogService.Warn($"Tuning drifted from the saved values and was reapplied: {report.Summary}");
+                var now = DateTime.UtcNow;
+                _drifts.Enqueue(now);
+                while (_drifts.Count > 0 && now - _drifts.Peek() > TimeSpan.FromMinutes(6)) _drifts.Dequeue();
+                if (_drifts.Count >= 3)
+                {
+                    _drifts.Clear();
+                    _retryAfter = now.AddMinutes(60);
+                    LogService.Warn("Tuning keeps being reverted by the driver, pausing automatic reapply for 60 minutes");
+                }
                 DriftDetected?.Invoke(TuningDiff.DriftNames(saved, current));
             }
             else

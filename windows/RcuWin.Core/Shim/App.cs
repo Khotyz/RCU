@@ -31,7 +31,24 @@ public static class App
     public static event Action? ModeChanged;
     public static void RaiseModeChanged() => ModeChanged?.Invoke();
 
+    private static Task? _prewarm;
+
+    public static void Prewarm(string[] args) => _prewarm = Task.Run(() => InitializeCore(args));
+
     public static void Initialize(string[] args)
+    {
+        var pending = _prewarm;
+        if (pending != null)
+        {
+            _prewarm = null;
+            pending.GetAwaiter().GetResult();
+            return;
+        }
+
+        InitializeCore(args);
+    }
+
+    private static void InitializeCore(string[] args)
     {
         Settings.Load();
         var s = Settings.Current;

@@ -30,7 +30,12 @@ public sealed class RcuApplication : Application
             {
                 desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
                 var window = new MainWindow();
-                desktop.MainWindow = window;
+                var s = Backend.Settings.Current;
+                string[] cmd = Environment.GetCommandLineArgs();
+                bool minimized = !RedControlUtility.App.SafeMode && (cmd.Any(a => string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase)) ||
+                    s.StartMinimized && (cmd.Any(a => string.Equals(a, "--startup", StringComparison.OrdinalIgnoreCase)) || PackageService.StartedByStartupTask()));
+                bool hidden = minimized && !RedControlUtility.App.RecoveredFromCrash && s.MinimizeToTray;
+                if (!hidden) desktop.MainWindow = window;
                 var host = new MainWindowHost();
                 host.AppWindow.VisibleProbe = () => window.IsVisible;
                 UiQueue.Post = a => Dispatcher.UIThread.Post(a);
@@ -38,15 +43,8 @@ public sealed class RcuApplication : Application
                 SingleInstance.Listen(() => Dispatcher.UIThread.Post(window.BringToFront));
                 SetupTray(window, desktop);
                 window.Closed += (_, _) => desktop.Shutdown();
-                var s = Backend.Settings.Current;
-                string[] cmd = Environment.GetCommandLineArgs();
-                bool minimized = !RedControlUtility.App.SafeMode && (cmd.Any(a => string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase)) ||
-                    s.StartMinimized && (cmd.Any(a => string.Equals(a, "--startup", StringComparison.OrdinalIgnoreCase)) || PackageService.StartedByStartupTask()));
-                if (minimized && !RedControlUtility.App.RecoveredFromCrash)
-                {
-                    if (s.MinimizeToTray) window.StartHidden();
-                    else window.StartMinimized();
-                }
+                if (hidden) window.StartHidden();
+                else if (minimized && !RedControlUtility.App.RecoveredFromCrash) window.StartMinimized();
             }
         }
         catch (Exception ex)

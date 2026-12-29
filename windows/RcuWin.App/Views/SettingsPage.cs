@@ -20,6 +20,7 @@ public sealed class SettingsPage : PageBase
     private TextBlock _shaderSize = new(), _versionText = new(), _hagsStatus = new(), _mpoStatus = new(), _uvPhase = new(), _tdrSummary = new(), _overheatValue = new(), _overheatSecondsValue = new();
     private TextBox _diagBox = new(), _historyBox = new();
     private VStack _tdrList = new() { Spacing = 2 };
+    private ToggleSwitch _overheatAuto = new();
     private ToggleSwitch _hags = new(), _mpo = new(), _overheat = new(), _overheatAlways = new(), _battery = new(), _liveUv = new();
     private Slider _overheatSlider = new(), _overheatSecondsSlider = new();
     private StackPanel _overheatOptions = new VStack { Spacing = 8 };
@@ -148,7 +149,13 @@ public sealed class SettingsPage : PageBase
             Commit(() => S.OverheatAlwaysOn = v);
             RefreshOverheatUi();
         }, UiHelper.L("Settings.OverheatAlwaysTip"));
+        _overheatAuto = Ui.Toggle(S.OverheatAuto, v =>
+        {
+            Commit(() => S.OverheatAuto = v);
+            RefreshOverheatUi();
+        }, UiHelper.L("Settings.OverheatAutoTip"));
         _overheatOptions = Ui.Stack(8,
+            Ui.Row(UiHelper.L("Settings.OverheatAuto"), _overheatAuto, UiHelper.L("Settings.OverheatAutoTip")),
             SliderLine(UiHelper.L("Settings.OverheatTemp"), _overheatSlider, _overheatValue),
             Ui.Row(UiHelper.L("Settings.OverheatAlways"), _overheatAlways, UiHelper.L("Settings.OverheatAlwaysTip")),
             SliderLine(UiHelper.L("Settings.OverheatSeconds"), _overheatSecondsSlider, _overheatSecondsValue));
@@ -228,7 +235,8 @@ public sealed class SettingsPage : PageBase
         _overheatSecondsValue.Text = $"{(int)_overheatSecondsSlider.Value} s";
         bool on = _overheat.IsChecked == true;
         _overheatOptions.Opacity = on ? 1 : 0.5;
-        _overheatSlider.IsEnabled = on;
+        _overheatAuto.IsEnabled = on;
+        _overheatSlider.IsEnabled = on && _overheatAuto.IsChecked != true;
         _overheatAlways.IsEnabled = on;
         _overheatSecondsSlider.IsEnabled = on && _overheatAlways.IsChecked != true;
     }
@@ -237,7 +245,7 @@ public sealed class SettingsPage : PageBase
     {
         var owner = Dialogs.Owner;
         if (owner == null) return false;
-        var red = new SolidColorBrush(Color.FromRgb(0xE8, 0x4A, 0x4A));
+        var red = Skin.Bad;
         bool result = false;
         var dlg = new Window
         {
@@ -258,7 +266,7 @@ public sealed class SettingsPage : PageBase
         var title = new TextBlock { Text = UiHelper.L("Settings.LiveWarnTitle"), FontSize = 24, FontWeight = FontWeight.Bold, Foreground = red, TextWrapping = TextWrapping.Wrap };
         var body = new TextBlock { Text = UiHelper.L("Settings.LiveWarnBody"), TextWrapping = TextWrapping.Wrap, FontSize = 15, Foreground = Skin.Text };
         dlg.Content = new Border { Padding = new Thickness(24), Child = Ui.Stack(16, title, body, ack, buttons) };
-        await dlg.ShowDialog(owner);
+        await Dialogs.ShowThemed(dlg, owner);
         return result;
     }
 

@@ -7,6 +7,7 @@ public static class UiHelper
     public static LocalizationService Localization => App.Localization;
 
     public static DateTime LastTuningApplyUtc { get; set; } = DateTime.MinValue;
+    public static DateTime AutoTuneUntilUtc { get; set; } = DateTime.MinValue;
 
     public static string L(string key) => Localization.Get(key);
 

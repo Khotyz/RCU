@@ -23,6 +23,7 @@ public sealed class TuningPage : PageBase
     private List<FanCurvePoint>? _driverFan;
     private NumericUpDown? _min, _max, _vram, _fanMin, _fanTarget;
     private Slider? _volt, _power;
+
     private TextBlock? _voltText, _powerText, _pending;
     private ToggleSwitch? _keepMin, _zero;
     private ComboBox? _timing, _fanPreset;

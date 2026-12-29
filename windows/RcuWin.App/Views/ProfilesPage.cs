@@ -337,7 +337,7 @@ public sealed class ProfilesPage : PageBase
         buttons.HorizontalAlignment = HorizontalAlignment.Right;
         body.Children.Add(buttons);
         dlg.Content = new Border { Padding = new Thickness(20), Child = body };
-        await dlg.ShowDialog(owner);
+        await Dialogs.ShowThemed(dlg, owner);
         return chosen;
     }
 

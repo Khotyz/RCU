@@ -30,6 +30,7 @@ public static class ProfileSummary
             }
             else items.Add(new OverlayItem(label, OnOff(false), false));
         }
+        if (c.FsrFg) Flag("FSR Frame Generation", g.FsrFg);
         if (c.Rsr) Val("RSR", g.Rsr, g.RsrSharpness != null ? $"{g.RsrSharpness}%" : L("Common.On"));
         if (c.ImageSharpening) Val("Image Sharpening", g.ImageSharpening, g.ImageSharpeningLevel != null ? $"{g.ImageSharpeningLevel}%" : L("Common.On"));
         if (c.Boost) Flag("Radeon Boost", g.Boost);

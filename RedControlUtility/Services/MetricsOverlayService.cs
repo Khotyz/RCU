@@ -15,6 +15,8 @@ public sealed class MetricsOverlayService : IDisposable
 
     public const int LayoutPanel = 0, LayoutList = 1, LayoutLine = 2, LayoutGrid = 3;
     public const int PresetCustom = 6;
+    public const int StyleTheme = 0, StyleBlack = 1, StyleOutline = 2, StyleBare = 3, StyleShadow = 4;
+    public static readonly string[] Faces = { "Segoe UI", "Bahnschrift", "Consolas", "Cascadia Mono", "Arial" };
 
     public sealed record Preset(string NameKey, int Layout, int Columns, int Items);
 
@@ -53,6 +55,7 @@ public sealed class MetricsOverlayService : IDisposable
     private const uint DT_RIGHT = 2, DT_SINGLELINE = 0x20, DT_VCENTER = 4, DT_NOPREFIX = 0x800, DT_END_ELLIPSIS = 0x8000;
     private const uint SRCCOPY = 0x00CC0020;
     private const int SW_SHOWNOACTIVATE = 4;
+    private const uint LWA_COLORKEY = 1, KeyColor = 0x010101;
     private static readonly IntPtr HWND_TOPMOST = new(-1);
 
     private delegate IntPtr WndProcDelegate(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
@@ -151,6 +154,12 @@ public sealed class MetricsOverlayService : IDisposable
     private IntPtr _fontTitle, _fontLabel, _fontValue;
     private int _items, _layout;
     private string _title = string.Empty;
+    private int _style, _fanUnit, _alpha = 235;
+    private bool _heat, _transparent, _square;
+    private string _face = "Segoe UI";
+    private double _fanPct = double.NaN;
+    private bool _fanIsPct;
+    private int _tempLimit = 110;
     private List<int> _order = new();
 
     private static uint Rgb(int r, int g, int b) => (uint)(r | (g << 8) | (b << 16));
@@ -238,7 +247,7 @@ public sealed class MetricsOverlayService : IDisposable
     }
 
     private IntPtr MakeFont(int px, int weight) =>
-        CreateFontW(-(int)Math.Round(px * _scale), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 5, 0, "Segoe UI");
+        CreateFontW(-(int)Math.Round(px * _scale), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, _transparent ? 4u : 5u, 0, _face);
 
     private void FreeFonts()
     {
@@ -267,7 +276,12 @@ public sealed class MetricsOverlayService : IDisposable
     private bool Graphs => _layout == LayoutPanel;
     private bool HasGraph(int i) => i == 15 || (Graphs && i != 13);
 
-    private string Sample(int i) => i == 13 ? (_apiText.Length > 0 ? _apiText : "-") : Samples[i];
+    private string Sample(int i) => i switch
+    {
+        13 => _apiText.Length > 0 ? _apiText : "-",
+        4 => _fanUnit switch { 1 => "100%", 2 => "5000 RPM (100%)", _ => Samples[4] },
+        _ => Samples[i]
+    };
 
     private void ComputeLayout()
     {
@@ -333,7 +347,7 @@ public sealed class MetricsOverlayService : IDisposable
         }
     }
 
-    private int Radius() => Math.Min((int)(16 * _scale), _h);
+    private int Radius() => _square ? 0 : Math.Min((int)(16 * _scale), _h);
 
     private bool CreateWindow()
     {
@@ -343,7 +357,14 @@ public sealed class MetricsOverlayService : IDisposable
         _layout = Math.Clamp(s.MetricsLayout, 0, 3);
         _corner = s.MetricsCorner;
         _title = App.Hardware.CurrentGpu.Name;
-        _scale = Math.Max(1.0, GetDpiForSystem() / 96.0);
+        _scale = Math.Max(1.0, GetDpiForSystem() / 96.0) * Math.Clamp(s.MetricsScale, 70, 200) / 100.0;
+        _style = Math.Clamp(s.MetricsStyle, 0, 4);
+        _transparent = _style is StyleOutline or StyleBare;
+        _square = s.MetricsCorners == 1;
+        _heat = s.MetricsHeat;
+        _fanUnit = Math.Clamp(s.MetricsFanUnit, 0, 2);
+        _face = Faces.Contains(s.MetricsFont) ? s.MetricsFont : Faces[0];
+        _alpha = (int)Math.Round(Math.Clamp(s.MetricsOpacity, 30, 100) * 2.55);
         bool compact = _layout is LayoutLine or LayoutGrid;
         _order = Enumerable.Range(0, ItemCount).Where(i => (_items & (1 << i)) != 0 && !(compact && i == 15)).ToList();
         if (_order.Count == 0) _order = new List<int> { 6 };
@@ -366,8 +387,8 @@ public sealed class MetricsOverlayService : IDisposable
         if (_hwnd == IntPtr.Zero) return false;
 
         _current = this;
-        SetLayeredWindowAttributes(_hwnd, 0, 235, LWA_ALPHA);
-        SetWindowRgn(_hwnd, CreateRoundRectRgn(0, 0, _w + 1, _h + 1, Radius(), Radius()), true);
+        SetLayeredWindowAttributes(_hwnd, _transparent ? KeyColor : 0, (byte)_alpha, _transparent ? LWA_ALPHA | LWA_COLORKEY : LWA_ALPHA);
+        if (!_transparent) SetWindowRgn(_hwnd, CreateRoundRectRgn(0, 0, _w + 1, _h + 1, Radius(), Radius()), true);
         ShowWindow(_hwnd, SW_SHOWNOACTIVATE);
         SetWindowPos(_hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
         return true;
@@ -379,7 +400,7 @@ public sealed class MetricsOverlayService : IDisposable
         ComputeLayout();
         ComputePos(out int x, out int y);
         SetWindowPos(_hwnd, HWND_TOPMOST, x, y, _w, _h, SWP_NOACTIVATE);
-        SetWindowRgn(_hwnd, CreateRoundRectRgn(0, 0, _w + 1, _h + 1, Radius(), Radius()), true);
+        if (!_transparent) SetWindowRgn(_hwnd, CreateRoundRectRgn(0, 0, _w + 1, _h + 1, Radius(), Radius()), true);
         InvalidateRect(_hwnd, IntPtr.Zero, false);
     }
 
@@ -389,6 +410,7 @@ public sealed class MetricsOverlayService : IDisposable
         _cts = new CancellationTokenSource();
         var token = _cts.Token;
         int items = _items;
+        int fanUnit = _fanUnit;
         int interval = Math.Clamp(App.Settings.Current.SensorIntervalMs, 500, 2000);
         bool needFps = (items & FpsMask) != 0;
         bool needFrames = _order.Contains(14) || _order.Contains(15);
@@ -408,6 +430,9 @@ public sealed class MetricsOverlayService : IDisposable
                     var v = new double[ItemCount];
                     Array.Fill(v, double.NaN);
                     string ram = "-", api = string.Empty;
+                    double fanPct = double.NaN;
+                    bool fanIsPct = false;
+                    int tempLimit = 110;
                     double ramTotal = 1;
                     bool sysSampled = false;
                     FrameStats? frameStats = null;
@@ -419,11 +444,24 @@ public sealed class MetricsOverlayService : IDisposable
                         {
                             if (g.GpuUsage.HasValue) v[0] = g.GpuUsage.Value;
                             var temp = g.TempHotspotC ?? g.TempEdgeC;
-                            if (temp.HasValue) v[1] = temp.Value;
+                            if (temp.HasValue)
+                            {
+                                v[1] = temp.Value;
+                                tempLimit = App.Hardware.TempLimit(g.TempHotspotC.HasValue);
+                            }
                             if (g.GpuClockMhz.HasValue) v[2] = g.GpuClockMhz.Value;
                             var pw = g.BoardPowerW ?? g.PowerW;
                             if (pw.HasValue) v[3] = pw.Value;
-                            if (g.FanRpm.HasValue) v[4] = g.FanRpm.Value;
+                            if (g.FanDutyPercent.HasValue) fanPct = g.FanDutyPercent.Value;
+                            if (fanUnit == 1 && g.FanDutyPercent.HasValue)
+                            {
+                                v[4] = g.FanDutyPercent.Value;
+                                fanIsPct = true;
+                            }
+                            else if (g.FanRpm.HasValue)
+                            {
+                                v[4] = g.FanRpm.Value;
+                            }
                             if (g.VramUsedMb.HasValue) v[5] = g.VramUsedMb.Value;
                         }
                     }
@@ -501,6 +539,9 @@ public sealed class MetricsOverlayService : IDisposable
                         _low01 = frameStats?.Low01Fps ?? double.NaN;
                         _ramText = ram;
                         _ramTotal = ramTotal;
+                        _fanPct = fanPct;
+                        _fanIsPct = fanIsPct;
+                        _tempLimit = tempLimit;
                         apiChanged = (items & ItemApi) != 0 && api != _apiText;
                         _apiText = api;
                         _hasSample = true;
@@ -575,8 +616,39 @@ public sealed class MetricsOverlayService : IDisposable
         return (0, Math.Max(20, p99 * 1.3));
     }
 
-    private static (double Min, double Max) RangeOf(int i, float[] d, int count, double ramTotal)
+    private static string FanText(double rpm, double pct, bool isPct, int unit)
     {
+        if (double.IsNaN(rpm)) return "-";
+        if (isPct) return $"{rpm:0}%";
+        if (unit == 2 && !double.IsNaN(pct)) return $"{rpm:0} RPM ({pct:0}%)";
+        return $"{rpm:0} RPM";
+    }
+
+    private static uint HeatColor(int i, double v, uint fallback, int tempLimit)
+    {
+        if (double.IsNaN(v)) return fallback;
+        double warn, hot;
+        switch (i)
+        {
+            case 0:
+            case 8:
+                warn = 70;
+                hot = 90;
+                break;
+            case 1:
+                warn = tempLimit - 25;
+                hot = tempLimit - 10;
+                break;
+            default:
+                return fallback;
+        }
+
+        return v >= hot ? Rgb(236, 84, 72) : v >= warn ? Rgb(240, 190, 62) : Rgb(92, 204, 112);
+    }
+
+    private static (double Min, double Max) RangeOf(int i, float[] d, int count, double ramTotal, bool fanPct = false)
+    {
+        if (i == 4 && fanPct) return (0, 100);
         float max = 0;
         for (int k = Capacity - count; k < Capacity; k++) max = Math.Max(max, d[k]);
         return i switch
@@ -621,6 +693,14 @@ public sealed class MetricsOverlayService : IDisposable
     private void Text(IntPtr dc, IntPtr font, uint color, string s, RECT r, uint flags)
     {
         SelectObject(dc, font);
+        if (_transparent)
+        {
+            int o = Math.Max(1, (int)Math.Round(_scale));
+            var sh = new RECT { L = r.L + o, T = r.T + o, R = r.R + o, B = r.B + o };
+            SetTextColor(dc, 0);
+            DrawTextW(dc, s, -1, ref sh, flags | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+        }
+
         SetTextColor(dc, color);
         DrawTextW(dc, s, -1, ref r, flags | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
     }
@@ -631,16 +711,52 @@ public sealed class MetricsOverlayService : IDisposable
         uint bgC = Of(c.Surface), textC = Of(c.Text), mutedC = Of(c.Muted), accC = Of(c.AccentText), frameC = Of(c.ControlBorder), gridC = Of(c.Border);
         uint graphBg = Of(Mix(c.Surface, c.Window, 0.6));
         uint fillC = Of(Mix(c.Surface, c.AccentText, 0.32));
+        bool frameOn = true;
+        if (_style == StyleBlack)
+        {
+            bgC = Rgb(12, 12, 14);
+            textC = Rgb(240, 240, 240);
+            mutedC = Rgb(150, 150, 156);
+            frameC = Rgb(56, 56, 62);
+            gridC = Rgb(44, 44, 50);
+            graphBg = Rgb(22, 22, 26);
+            fillC = Of(Mix(Color.FromArgb(255, 12, 12, 14), c.AccentText, 0.32));
+        }
+        else if (_style == StyleShadow)
+        {
+            bgC = Rgb(0, 0, 0);
+            textC = Rgb(246, 246, 246);
+            mutedC = Rgb(200, 200, 206);
+            gridC = Rgb(60, 60, 66);
+            graphBg = Rgb(20, 20, 22);
+            fillC = Of(Mix(Color.FromArgb(255, 0, 0, 0), c.AccentText, 0.32));
+            frameOn = false;
+        }
+        else if (_transparent)
+        {
+            bgC = KeyColor;
+            textC = Rgb(246, 246, 246);
+            mutedC = Rgb(200, 200, 206);
+            frameC = _style == StyleOutline ? accC : KeyColor;
+            frameOn = _style == StyleOutline;
+            gridC = Rgb(84, 84, 90);
+            graphBg = Rgb(16, 16, 18);
+            fillC = Of(Mix(Color.FromArgb(255, 16, 16, 18), c.AccentText, 0.32));
+        }
 
         Fill(dc, new RECT { L = 0, T = 0, R = _w, B = _h }, bgC);
-        IntPtr outerPen = CreatePen(0, 1, frameC);
-        IntPtr oldOuterPen = SelectObject(dc, outerPen);
-        IntPtr oldOuterBrush = SelectObject(dc, GetStockObject(5));
-        int rr = Radius();
-        RoundRect(dc, 0, 0, _w, _h, rr, rr);
-        SelectObject(dc, oldOuterBrush);
-        SelectObject(dc, oldOuterPen);
-        DeleteObject(outerPen);
+        if (frameOn)
+        {
+            IntPtr outerPen = CreatePen(0, _style == StyleOutline ? Math.Max(1, (int)Math.Round(_scale)) : 1, frameC);
+            IntPtr oldOuterPen = SelectObject(dc, outerPen);
+            IntPtr oldOuterBrush = SelectObject(dc, GetStockObject(5));
+            int rr = Radius();
+            RoundRect(dc, 0, 0, _w, _h, rr, rr);
+            SelectObject(dc, oldOuterBrush);
+            SelectObject(dc, oldOuterPen);
+            DeleteObject(outerPen);
+        }
+
         SetBkMode(dc, 1);
         IntPtr oldFont = SelectObject(dc, _fontLabel);
 
@@ -652,9 +768,14 @@ public sealed class MetricsOverlayService : IDisposable
         double ramTotal;
         float[] frames;
         int frameCount;
-        double frameAvg, low01;
+        double frameAvg, low01, fanPct;
+        bool fanIsPct;
+        int tempLimit;
         lock (_gate)
         {
+            fanPct = _fanPct;
+            fanIsPct = _fanIsPct;
+            tempLimit = _tempLimit;
             frames = _frames;
             frameCount = _frameCount;
             frameAvg = _frameAvg;
@@ -673,7 +794,14 @@ public sealed class MetricsOverlayService : IDisposable
             if (!has) return "-";
             if (i == 14) return double.IsNaN(val[14]) ? "-" : double.IsNaN(low01) ? $"{val[14]:0}" : $"{val[14]:0} / {low01:0}";
             if (i == 15) return frameCount > 0 && !double.IsNaN(frameAvg) ? $"{frameAvg:0.0} ms" : "-";
+            if (i == 4) return FanText(val[4], fanPct, fanIsPct, _fanUnit);
             return Fmt(i, val[i], ram, api);
+        }
+
+        uint Value(int i)
+        {
+            if (i == 6) return accC;
+            return _heat && has ? HeatColor(i, val[i], textC, tempLimit) : textC;
         }
 
         if (_layout == LayoutLine)
@@ -688,7 +816,7 @@ public sealed class MetricsOverlayService : IDisposable
                 int lw = Measure(_fontLabel, label), vw = Measure(_fontValue, Sample(i));
                 Text(dc, _fontLabel, mutedC, label, new RECT { L = x, T = top, R = x + lw + 2, B = top + _lineH }, DT_VCENTER);
                 x += lw + inner;
-                Text(dc, _fontValue, i == 6 ? accC : textC, F(i), new RECT { L = x, T = top, R = x + vw + 2, B = top + _lineH }, DT_VCENTER);
+                Text(dc, _fontValue, Value(i), F(i), new RECT { L = x, T = top, R = x + vw + 2, B = top + _lineH }, DT_VCENTER);
                 x += vw;
                 if (k < _order.Count - 1)
                 {
@@ -710,7 +838,7 @@ public sealed class MetricsOverlayService : IDisposable
                 int x = _pad + col * (_cellW + gx);
                 int y = baseY + row * (_cellH + gy);
                 Text(dc, _fontLabel, mutedC, UiHelper.L(ShortKeys[i]), new RECT { L = x, T = y, R = x + _cellW, B = y + _cellH / 2 }, DT_VCENTER);
-                Text(dc, _fontValue, i == 6 ? accC : textC, F(i), new RECT { L = x, T = y + _cellH / 2 - (int)(2 * _scale), R = x + _cellW, B = y + _cellH - (int)(2 * _scale) }, DT_VCENTER);
+                Text(dc, _fontValue, Value(i), F(i), new RECT { L = x, T = y + _cellH / 2 - (int)(2 * _scale), R = x + _cellW, B = y + _cellH - (int)(2 * _scale) }, DT_VCENTER);
             }
         }
         else
@@ -721,7 +849,7 @@ public sealed class MetricsOverlayService : IDisposable
             foreach (int i in _order)
             {
                 Text(dc, _fontLabel, mutedC, UiHelper.L(LongKeys[i]), new RECT { L = _pad, T = y, R = _w * 11 / 20, B = y + _rowH }, DT_VCENTER);
-                Text(dc, _fontValue, i == 6 ? accC : textC, F(i), new RECT { L = _w * 9 / 20, T = y, R = _w - _pad, B = y + _rowH }, DT_RIGHT | DT_VCENTER);
+                Text(dc, _fontValue, Value(i), F(i), new RECT { L = _w * 9 / 20, T = y, R = _w - _pad, B = y + _rowH }, DT_RIGHT | DT_VCENTER);
 
                 if (HasGraph(i))
                 {
@@ -740,7 +868,7 @@ public sealed class MetricsOverlayService : IDisposable
                     int cap = i == 15 ? EtwFpsService.RingSize : Capacity;
                     if (cnt >= 2)
                     {
-                        var (mn, mx) = i == 15 ? FrameRange(data, cnt) : RangeOf(i, data, cnt, ramTotal);
+                        var (mn, mx) = i == 15 ? FrameRange(data, cnt) : RangeOf(i, data, cnt, ramTotal, fanIsPct);
                         var pts = new POINT[cnt];
                         for (int k = 0; k < cnt; k++)
                         {

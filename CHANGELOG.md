@@ -1,24 +1,25 @@
 ### New
-• Windows: Restore factory defaults button in Settings resets the GPU tuning and erases all settings, profiles and themes, then restarts the app.
-• Windows: optional automatic recording of game sessions (Settings), with the last 10 kept as chart reports and a Last session button on the Dashboard.
-• Windows: Report a problem now also opens the GitHub issue form, ready for the report file.
-• Windows: driver power presets (Power saver, Quiet, Balanced, Turbo, Rage) on the Tuning page, only on GPUs that support them.
-• Windows: Smart Access Memory and variable graphics memory options on the Tuning page, only where the driver supports them.
-• Windows: video super resolution and video upscaling with sharpness on the Display page, only where supported.
-• Linux: GPU power profile selector (3D, video, compute and others) on the Tuning page, shown only when the driver exposes it.
-
-### Fixed
-• Windows: the update messages (such as "launch") are now translated in every language, and the installer opens in the app language.
-• Windows: the installed app entry shows the name and the version in separate columns instead of repeating the version in the name.
-• Windows: Reset software color moved from the Profiles page to the Display page, where the color controls are.
-• Windows: a failing recovery dialog can no longer crash the app at startup.
-• Linux: shader cache cleaning respects MESA_SHADER_CACHE_DIR and an empty XDG_CACHE_HOME, and covers the RADV builtin shader folders.
+• Windows: the metrics overlay has four styles (theme colors, solid black, transparent with outline, bare text), plus opacity, size and font options.
+• Windows: a shadow box overlay style (solid black square panel with no border) and a corner option, rounded or square, for the panel and the outline.
+• Windows: the overlay can show the fan speed as a percentage, as RPM or both. The percentage means the same on every card.
+• Windows: optional color by load, so usage and temperature turn yellow and red as they rise. The temperature colors are based on the maximum temperature the driver reports for your GPU.
+• Windows: the overheat warning can use the GPU thermal limit instead of a fixed temperature.
+• Windows: SmartShift Max (automatic or manual power bias), SmartShift Eco and VariBright controls, shown when the driver supports them.
+• Windows: automatic tuning buttons (undervolt, GPU and memory overclock) run by the driver, with a confirmation, shown when supported.
+• Linux: temperature cards on the dashboard turn yellow and red near the limit the GPU reports.
+• Windows: FSR Frame Generation upgrade option, shown when the driver supports it.
 
 ### Improved
-• Windows: the title bar icon is now a minimal R in the theme accent color.
-• Windows: the driver update check now reads the official driver catalog first, picks the channel for each GPU generation, confirms the driver lists your GPU, opens the release notes, and only falls back to the web page when the catalog is unavailable.
-• Windows: the installed driver version is also read from the installed software entry when the display class key does not have it.
-• Removed unused code and 51 unused texts from every language.
-• Linux: reading the driver fan curve from the preset box can no longer throw.
-• Linux: the Arch and CachyOS package lists Mesa and Vulkan drivers as optional dependencies.
-• Releases only build the Linux packages when Linux files changed.
+• Windows: graphics options the driver does not support are now hidden instead of grayed out.
+• Windows: status colors (green, amber, red) and the text on accent buttons now adapt to the theme, including light themes.
+• Windows: faster startup, the GPU detection now runs while the interface loads.
+• Texts reviewed in Portuguese.
+• Windows: Smart Access Memory is shown as a status only, since it is set in the BIOS.
+
+### Fixed
+• Windows: confirmation and info popups now use the same title bar and theme colors as the main window.
+• Windows: if the driver keeps reverting the saved tuning, RCU stops reapplying it for an hour instead of fighting the driver.
+• Windows: choosing a driver power preset or running the driver automatic tuning no longer makes RCU reapply the old saved tuning over it.
+• Windows: the button to turn on FSR for a game no longer gets cut off in narrow windows.
+• Windows: the window no longer flashes on screen when starting in the tray.
+• Windows: opening the app from the tray no longer minimizes it again right away.

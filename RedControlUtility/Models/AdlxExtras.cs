@@ -16,13 +16,30 @@ public sealed class AdlxExtras
     public int SharpnessMax { get; set; }
     public int Sharpness { get; set; }
 
-    public bool Sam { get; set; }
-    public bool SamOn { get; set; }
 
     public bool Vgm { get; set; }
     public List<string> VgmOptions { get; } = new();
     public int VgmCurrent { get; set; } = -1;
 
-    public bool AnyTuning => Presets.Count > 0 || Sam || Vgm;
+    public bool SmartShiftMax { get; set; }
+    public bool SmartShiftAuto { get; set; } = true;
+    public int SmartShiftMin { get; set; }
+    public int SmartShiftHigh { get; set; }
+    public int SmartShiftBias { get; set; }
+
+    public bool SmartShiftEco { get; set; }
+    public bool SmartShiftEcoOn { get; set; }
+
+    public bool AutoUndervolt { get; set; }
+    public bool AutoOverclockGpu { get; set; }
+    public bool AutoOverclockVram { get; set; }
+
+    public bool VariBright { get; set; }
+    public bool VariBrightOn { get; set; }
+    public int VariBrightLevel { get; set; } = -1;
+
+    public bool AnyAuto => AutoUndervolt || AutoOverclockGpu || AutoOverclockVram;
+    public bool AnyPower => SmartShiftMax || SmartShiftEco || VariBright;
+    public bool AnyTuning => Presets.Count > 0 || Vgm || AnyAuto || AnyPower;
     public bool AnyVideo => VideoSuperResolution || VideoUpscale;
 }

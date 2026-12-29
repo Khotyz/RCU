@@ -38,6 +38,7 @@ public sealed class AppSettings
     public bool OverheatWarn { get; set; }
     public int OverheatTempC { get; set; } = 80;
     public bool OverheatAlwaysOn { get; set; }
+    public bool OverheatAuto { get; set; }
     public int OverheatSeconds { get; set; } = 10;
 
     public bool AutoResetOnInstability { get; set; } = true;
@@ -69,6 +70,13 @@ public sealed class AppSettings
     public int MetricsColumns { get; set; } = 3;
     public int MetricsPreset { get; set; } = 6;
     public bool MetricsAutoOpen { get; set; }
+    public int MetricsStyle { get; set; }
+    public int MetricsCorners { get; set; }
+    public int MetricsOpacity { get; set; } = 92;
+    public int MetricsScale { get; set; } = 100;
+    public string MetricsFont { get; set; } = "Segoe UI";
+    public int MetricsFanUnit { get; set; }
+    public bool MetricsHeat { get; set; }
     public bool StartWithWindows { get; set; }
     public bool StartMinimized { get; set; }
     public int SensorIntervalMs { get; set; } = 1000;

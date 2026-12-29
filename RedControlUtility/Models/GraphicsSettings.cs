@@ -7,6 +7,7 @@ public sealed class GraphicsSettings
     public bool? AntiLag { get; set; }
     public bool? Afmf { get; set; }
     public bool? Fsr { get; set; }
+    public bool? FsrFg { get; set; }
     public bool? Chill { get; set; }
     public int? ChillMinFps { get; set; }
     public int? ChillMaxFps { get; set; }
@@ -34,7 +35,7 @@ public sealed class GraphicsSettings
     public GraphicsSettings Clone() => (GraphicsSettings)MemberwiseClone();
 
     public bool IsEmpty =>
-        AntiLag == null && Afmf == null && Fsr == null && Chill == null && ChillMinFps == null && ChillMaxFps == null &&
+        AntiLag == null && Afmf == null && Fsr == null && FsrFg == null && Chill == null && ChillMinFps == null && ChillMaxFps == null &&
         Frtc == null && FrtcFps == null && ImageSharpening == null && ImageSharpeningLevel == null && Rsr == null &&
         RsrSharpness == null && EnhancedSync == null && Boost == null && BoostResolution == null && VSyncMode == null &&
         AnisotropicFiltering == null && AnisotropicLevel == null && TessellationMode == null && TessellationLevel == null &&
@@ -46,6 +47,7 @@ public sealed class GraphicsSettings
         if (mask.AntiLag != null) r.AntiLag = AntiLag;
         if (mask.Afmf != null) r.Afmf = Afmf;
         if (mask.Fsr != null) r.Fsr = Fsr;
+        if (mask.FsrFg != null) r.FsrFg = FsrFg;
         if (mask.EnhancedSync != null) r.EnhancedSync = EnhancedSync;
         if (mask.VSyncMode != null) r.VSyncMode = VSyncMode;
         if (mask.Chill != null || mask.ChillMinFps != null || mask.ChillMaxFps != null)
@@ -91,6 +93,7 @@ public sealed class GraphicsSettings
         AntiLag = o.AntiLag ?? AntiLag;
         Afmf = o.Afmf ?? Afmf;
         Fsr = o.Fsr ?? Fsr;
+        FsrFg = o.FsrFg ?? FsrFg;
         Chill = o.Chill ?? Chill;
         ChillMinFps = o.ChillMinFps ?? ChillMinFps;
         ChillMaxFps = o.ChillMaxFps ?? ChillMaxFps;
@@ -122,6 +125,7 @@ public sealed class GraphicsCapabilities
     public bool AntiLag { get; set; }
     public bool Afmf { get; set; }
     public bool Fsr { get; set; }
+    public bool FsrFg { get; set; }
     public bool Chill { get; set; }
     public AdlxRange ChillRange { get; set; } = AdlxRange.Empty;
     public bool Frtc { get; set; }
@@ -142,6 +146,6 @@ public sealed class GraphicsCapabilities
     public bool TripleBuffer { get; set; }
     public bool SurfaceFormatOpt { get; set; }
 
-    public bool Any => AntiLag || Afmf || Fsr || Chill || Frtc || ImageSharpening || Rsr || EnhancedSync || Boost || VSync ||
+    public bool Any => AntiLag || Afmf || Fsr || FsrFg || Chill || Frtc || ImageSharpening || Rsr || EnhancedSync || Boost || VSync ||
                        AnisotropicFiltering || Tessellation || AntiAliasing || Mlaa || TripleBuffer || SurfaceFormatOpt;
 }

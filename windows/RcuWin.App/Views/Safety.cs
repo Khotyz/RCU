@@ -44,7 +44,7 @@ public static class Safety
             }
         };
         timer.Start();
-        await dlg.ShowDialog(owner);
+        await Dialogs.ShowThemed(dlg, owner);
         timer.Stop();
         return keep;
     }

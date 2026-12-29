@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 using AvPath = Avalonia.Controls.Shapes.Path;
 using Avalonia.Input;
 using Avalonia.Layout;
@@ -48,6 +49,7 @@ public sealed class MainWindow : Window
     private int _lastIndex;
     private int _trimTicks;
     private bool _hiddenToTray;
+    private bool _restoring;
     private bool _paneOpen;
     private bool _showUpdate = true;
     private bool _showDriver;
@@ -100,7 +102,7 @@ public sealed class MainWindow : Window
         {
             if (e.Property == OffScreenMarginProperty) _frame.Margin = OffScreenMargin;
             if (e.Property == BoundsProperty || e.Property == WindowStateProperty) ScheduleSave();
-            if (e.Property == WindowStateProperty && WindowState == WindowState.Minimized && Backend.Settings.Current.MinimizeToTray && !_hiddenToTray) Dispatcher.UIThread.Post(HideToTray);
+            if (e.Property == WindowStateProperty && WindowState == WindowState.Minimized && Backend.Settings.Current.MinimizeToTray && !_hiddenToTray && !_restoring) Dispatcher.UIThread.Post(HideToTray);
             if (e.Property == IsActiveProperty && IsActive) RedControlUtility.App.DisplayPersistence.CheckSoon();
         };
         PositionChanged += (_, _) => ScheduleSave();
@@ -164,6 +166,12 @@ public sealed class MainWindow : Window
         try
         {
             var handle = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+            if (handle == IntPtr.Zero && !IsVisible)
+            {
+                _opened = false;
+                return;
+            }
+
             if (handle != IntPtr.Zero)
             {
                 HotkeyService.Shared.Initialize(handle);
@@ -190,15 +198,9 @@ public sealed class MainWindow : Window
     public void StartHidden()
     {
         ShowInTaskbar = false;
-        ShowActivated = false;
-        Opacity = 0;
         _hiddenToTray = true;
-        Opened += (_, _) => Dispatcher.UIThread.Post(() =>
-        {
-            Hide();
-            Opacity = 1;
-            ReleasePage();
-        });
+        ReleasePage();
+        Dispatcher.UIThread.Post(() => OnOpened(this, EventArgs.Empty));
     }
 
     public void StartMinimized()
@@ -590,6 +592,7 @@ public sealed class MainWindow : Window
         _hiddenToTray = true;
         ShowInTaskbar = false;
         Hide();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         RedControlUtility.App.Sensors.Stop();
         ReleasePage();
         _trimTicks = 0;
@@ -630,8 +633,19 @@ public sealed class MainWindow : Window
         _hiddenToTray = false;
         ShowInTaskbar = true;
         Opacity = 1;
-        if (!IsVisible) Show();
-        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime lifetime && lifetime.MainWindow == null) lifetime.MainWindow = this;
+        _restoring = true;
+        try
+        {
+            if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+            if (!IsVisible) Show();
+            if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        }
+        finally
+        {
+            DispatcherTimer.RunOnce(() => _restoring = false, TimeSpan.FromMilliseconds(600));
+        }
+
         if (_page == null) Navigate(_lastIndex);
         Activate();
         if (_index == 0 && !RedControlUtility.App.Sensors.Running) RedControlUtility.App.Sensors.Start(Backend.Settings.Current.SensorIntervalMs);
@@ -657,6 +671,7 @@ public sealed class MainWindow : Window
     {
         RcuApplication.RequestQuit();
         Close();
+        if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime lifetime) Dispatcher.UIThread.Post(() => lifetime.Shutdown());
     }
 
     public async void SwitchProfile(string id)

@@ -38,6 +38,9 @@ public static class Skin
     public static IBrush Text => new SolidColorBrush(Colors.Text);
     public static IBrush Muted => new SolidColorBrush(Colors.Muted);
     public static IBrush Accent => new SolidColorBrush(Colors.Accent);
+    public static IBrush Good => new SolidColorBrush(Colors.Dark ? Color.FromRgb(0x6C, 0xCB, 0x5F) : Color.FromRgb(0x2E, 0x8B, 0x3A));
+    public static IBrush Warn => new SolidColorBrush(Colors.Dark ? Color.FromRgb(0xF7, 0xB8, 0x4B) : Color.FromRgb(0xB8, 0x6E, 0x00));
+    public static IBrush Bad => new SolidColorBrush(Colors.Dark ? Color.FromRgb(0xE8, 0x4A, 0x4A) : Color.FromRgb(0xC6, 0x28, 0x28));
     public static IBrush AccentText => new SolidColorBrush(Colors.AccentText);
 
     public static void Apply(int theme)

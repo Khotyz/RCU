@@ -57,7 +57,7 @@ public static class Ui
         if (accent)
         {
             b.Background = Skin.Accent;
-            b.Foreground = Brushes.White;
+            b.Foreground = Skin.OnAccent;
         }
 
         b.Click += (_, _) => click();
@@ -82,7 +82,7 @@ public static class Ui
 
     public static Border Banner(string text, bool error = false)
     {
-        var brush = error ? new SolidColorBrush(Color.Parse("#E5252A")) : Skin.Accent;
+        var brush = error ? Skin.Bad : Skin.Accent;
         return new Border
         {
             Background = Skin.Panel,

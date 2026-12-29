@@ -38,6 +38,7 @@ public static class Program
                 return RedControlUtility.App.RunOneShotAsync(args).GetAwaiter().GetResult() is var r && r >= 0 ? r : 0;
             }
 
+            RedControlUtility.App.Prewarm(args);
             return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         }
         catch (Exception ex)

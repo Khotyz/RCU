@@ -268,6 +268,28 @@ public sealed partial class AdlxSession : IDisposable
         }
     }
 
+    public (int? Edge, int? Hotspot) ReadTempLimits()
+    {
+        lock (_sync)
+        {
+            if (_perf == null || _gpu == null) return (null, null);
+            try
+            {
+                if (!_perf.GetPtrWith(21, _gpu.Ptr, out IntPtr p).Succeeded() || p == IntPtr.Zero) return (null, null);
+                using var support = new AdlxObject(p);
+                int? edge = null, hot = null;
+                if (support.GetInt2(16, out _, out int e).Succeeded() && e is >= 60 and <= 150) edge = e;
+                if (support.GetInt2(17, out _, out int h).Succeeded() && h is >= 60 and <= 150) hot = h;
+                return (edge, hot);
+            }
+            catch (Exception ex)
+            {
+                LogService.Warn($"Temperature limits: {ex.Message}");
+                return (null, null);
+            }
+        }
+    }
+
     public MetricsSnapshot ReadMetrics()
     {
         var snap = new MetricsSnapshot { Timestamp = DateTime.Now };
@@ -366,15 +388,6 @@ public sealed partial class AdlxSession : IDisposable
             bool supported = sam.Supported(3);
             bool enabled = supported && sam.GetBool(4, out bool e).Succeeded() && e;
             return (supported, enabled);
-        }
-    }
-
-    public AdlxResult SetSam(bool enabled)
-    {
-        lock (_sync)
-        {
-            using var sam = GetSam();
-            return sam == null ? AdlxResult.NotSupported : sam.SetBool(5, enabled);
         }
     }
 

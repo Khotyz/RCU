@@ -77,6 +77,7 @@ public sealed partial class HardwareService
         AntiLag = true,
         Afmf = true,
         Fsr = true,
+        FsrFg = true,
         Chill = true,
         ChillRange = new AdlxRange(30, 300, 1),
         Frtc = true,
@@ -146,6 +147,7 @@ public sealed partial class HardwareService
         AntiLag = true,
         Afmf = false,
         Fsr = true,
+        FsrFg = false,
         Chill = false,
         ChillMinFps = 60,
         ChillMaxFps = 144,
@@ -172,8 +174,6 @@ public sealed partial class HardwareService
     {
         var e = new AdlxExtras { CurrentPreset = "Balanced", VideoSuperResolution = true, VideoSuperResolutionOn = true, VideoUpscale = true, VideoUpscaleOn = true, SharpnessMin = 0, SharpnessMax = 100, Sharpness = 60 };
         e.Presets.AddRange(new[] { "Quiet", "Balanced", "Turbo" });
-        e.Sam = true;
-        e.SamOn = true;
         return e;
     }
 

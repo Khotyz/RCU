@@ -147,9 +147,23 @@ public sealed class AmdGpu
                     if (t == null) continue;
                     string label = (Sysfs.Read(Hwmon($"temp{i}_label")!) ?? string.Empty).ToLowerInvariant();
                     double c = t.Value / 1000.0;
-                    if (label.Contains("junction") || label.Contains("hotspot") || (label.Length == 0 && i == 2)) m.TempHotspotC = c;
-                    else if (label.Contains("mem") || (label.Length == 0 && i == 3)) m.TempMemoryC = c;
-                    else m.TempEdgeC ??= c;
+                    long? crit = Sysfs.ReadLong(Hwmon($"temp{i}_crit")!);
+                    double? limit = crit != null && crit.Value >= 60000 && crit.Value <= 150000 ? crit.Value / 1000.0 : null;
+                    if (label.Contains("junction") || label.Contains("hotspot") || (label.Length == 0 && i == 2))
+                    {
+                        m.TempHotspotC = c;
+                        m.TempHotspotLimitC = limit;
+                    }
+                    else if (label.Contains("mem") || (label.Length == 0 && i == 3))
+                    {
+                        m.TempMemoryC = c;
+                        m.TempMemoryLimitC = limit;
+                    }
+                    else if (m.TempEdgeC == null)
+                    {
+                        m.TempEdgeC = c;
+                        m.TempEdgeLimitC = limit;
+                    }
                 }
 
                 long? power = Sysfs.ReadLong(Hwmon("power1_average")!) ?? Sysfs.ReadLong(Hwmon("power1_input")!);

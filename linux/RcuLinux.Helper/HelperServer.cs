@@ -8,7 +8,7 @@ namespace RedControlUtility.Linux.Helper;
 
 public sealed class HelperServer
 {
-    public const string Version = "0.4.3";
+    public const string Version = "0.4.4";
 
     private readonly object _gate = new();
     private readonly string _socketPath;

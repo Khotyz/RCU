@@ -238,6 +238,15 @@ public sealed partial class HardwareService : IDisposable
         Caps = new GpuCapabilities { AdlxAvailable = false };
     }
 
+    private (int? Edge, int? Hotspot)? _tempLimits;
+
+    public int TempLimit(bool hotspot)
+    {
+        _tempLimits ??= _demo ? (100, 110) : _session?.ReadTempLimits() ?? (null, null);
+        var (edge, hot) = _tempLimits.Value;
+        return hotspot ? hot ?? 110 : edge ?? 100;
+    }
+
     public MetricsSnapshot ReadMetrics()
     {
         if (_demo) return DemoMetrics();
@@ -369,20 +378,6 @@ public sealed partial class HardwareService : IDisposable
     }
 
     public AdlxResult ResetDriverShaderCache() => _session?.ResetShaderCache() ?? AdlxResult.Unavailable;
-
-    public AdlxResult SetSam(bool enabled)
-    {
-        if (_session == null) return AdlxResult.Unavailable;
-        var r = _session.SetSam(enabled);
-        if (r.Succeeded())
-        {
-            var (sup, en) = _session.ReadSam();
-            Caps.SamSupported = sup;
-            Caps.SamEnabled = en;
-        }
-
-        return r;
-    }
 
     public TuningSettings ReadTuning()
     {

@@ -6,6 +6,7 @@ public sealed class OverheatMonitor : IDisposable
 {
     private const int PeriodMs = 3000;
     private const int HysteresisC = 5;
+    private const int AutoMarginC = 10;
     private const int RepeatSeconds = 60;
 
     private Timer? _timer;
@@ -41,7 +42,7 @@ public sealed class OverheatMonitor : IDisposable
             double? t = m.Valid ? (m.TempEdgeC ?? m.TempHotspotC) : null;
             if (t == null) return;
 
-            int limit = Math.Clamp(s.OverheatTempC, 50, 120);
+            int limit = s.OverheatAuto ? App.Hardware.TempLimit(m.TempEdgeC == null) - AutoMarginC : Math.Clamp(s.OverheatTempC, 50, 120);
             if (t >= limit)
             {
                 bool first = !_hot;
@@ -71,7 +72,7 @@ public sealed class OverheatMonitor : IDisposable
         App.MainWindowInstance?.DispatcherQueue.TryEnqueue(() =>
         {
             try { OverlayService.Shared.Close(); }
-            catch (Exception ex) { LogService.Error($"Overlay de temperatura: {ex.Message}"); }
+            catch (Exception ex) { LogService.Error($"Temperature overlay: {ex.Message}"); }
         });
     }
 
@@ -90,7 +91,7 @@ public sealed class OverheatMonitor : IDisposable
             }
             catch (Exception ex)
             {
-                LogService.Error($"Overlay de temperatura: {ex.Message}");
+                LogService.Error($"Temperature overlay: {ex.Message}");
             }
         });
     }

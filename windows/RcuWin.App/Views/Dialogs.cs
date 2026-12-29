@@ -10,6 +10,41 @@ public static class Dialogs
 {
     public static Window? Owner => (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
 
+    public static void Theme(Window w)
+    {
+        if (w.Content is not Control body || w.Tag is "themed") return;
+        w.Tag = "themed";
+        w.ExtendClientAreaToDecorationsHint = true;
+        w.ExtendClientAreaChromeHints = Avalonia.Platform.ExtendClientAreaChromeHints.PreferSystemChrome;
+        w.ExtendClientAreaTitleBarHeightHint = 36;
+        w.Background = Skin.Window;
+        var icon = Logo.Glyph(16, Skin.Colors.Accent);
+        icon.Margin = new Thickness(12, 0, 8, 0);
+        icon.VerticalAlignment = VerticalAlignment.Center;
+        var text = new TextBlock { Text = w.Title, FontSize = 12, FontWeight = Avalonia.Media.FontWeight.SemiBold, Foreground = Skin.Muted, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, IsHitTestVisible = false };
+        row.Children.Add(icon);
+        row.Children.Add(text);
+        var chrome = new Border { Background = Skin.Panel, BorderBrush = Skin.Border, BorderThickness = new Thickness(0, 0, 0, 1), Child = row, Height = 36 };
+        chrome.PointerPressed += (_, e) =>
+        {
+            if (e.GetCurrentPoint(chrome).Properties.IsLeftButtonPressed) w.BeginMoveDrag(e);
+        };
+        var grid = new Grid { RowDefinitions = new RowDefinitions("36,*"), Background = Skin.Window };
+        Grid.SetRow(chrome, 0);
+        Grid.SetRow(body, 1);
+        w.Content = null;
+        grid.Children.Add(chrome);
+        grid.Children.Add(body);
+        w.Content = grid;
+    }
+
+    public static Task ShowThemed(Window dlg, Window owner)
+    {
+        Theme(dlg);
+        return dlg.ShowDialog(owner);
+    }
+
     private static Window Shell(string title, Control body)
     {
         var w = new Window
@@ -37,14 +72,14 @@ public static class Dialogs
         if (owner == null) return false;
         bool result = false;
         var dlg = Shell(title, null!);
-        var ok = new Button { Content = okText ?? UiHelper.L("Common.Ok"), Background = Skin.Accent, Foreground = Avalonia.Media.Brushes.White };
+        var ok = new Button { Content = okText ?? UiHelper.L("Common.Ok"), Background = Skin.Accent, Foreground = Skin.OnAccent };
         var cancel = new Button { Content = UiHelper.L("Common.Cancel") };
         ok.Click += (_, _) => { result = true; dlg.Close(); };
         cancel.Click += (_, _) => dlg.Close();
         var buttons = Ui.Horizontal(8, ok, cancel);
         buttons.HorizontalAlignment = HorizontalAlignment.Right;
         ((Border)dlg.Content!).Child = Ui.Stack(16, new TextBlock { Text = text, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Foreground = Skin.Text }, buttons);
-        await dlg.ShowDialog(owner);
+        await ShowThemed(dlg, owner);
         return result;
     }
 
@@ -57,7 +92,7 @@ public static class Dialogs
         ok.Click += (_, _) => dlg.Close();
         var box = new TextBox { Text = text, IsReadOnly = true, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxHeight = 360, AcceptsReturn = true };
         ((Border)dlg.Content!).Child = Ui.Stack(16, box, ok);
-        await dlg.ShowDialog(owner);
+        await ShowThemed(dlg, owner);
     }
 
     public static async Task<string?> PromptAsync(string title, string initial)
@@ -67,7 +102,7 @@ public static class Dialogs
         string? result = null;
         var dlg = Shell(title, null!);
         var input = new TextBox { Text = initial, MaxLength = 60 };
-        var ok = new Button { Content = UiHelper.L("Common.Ok"), Background = Skin.Accent, Foreground = Avalonia.Media.Brushes.White };
+        var ok = new Button { Content = UiHelper.L("Common.Ok"), Background = Skin.Accent, Foreground = Skin.OnAccent };
         var cancel = new Button { Content = UiHelper.L("Common.Cancel") };
         void Accept()
         {
@@ -93,7 +128,7 @@ public static class Dialogs
         var buttons = Ui.Horizontal(8, ok, cancel);
         buttons.HorizontalAlignment = HorizontalAlignment.Right;
         ((Border)dlg.Content!).Child = Ui.Stack(16, input, buttons);
-        await dlg.ShowDialog(owner);
+        await ShowThemed(dlg, owner);
         return result;
     }
 

@@ -10,6 +10,9 @@ namespace RedControlUtility.Desktop.Views;
 public sealed class OverlayPage : PageBase
 {
     private static readonly string[] Corners = { "Corner.TopLeft", "Corner.TopRight", "Corner.BottomLeft", "Corner.BottomRight", "Corner.TopCenter" };
+    private static readonly string[] Styles = { "Style.Theme", "Style.Black", "Style.Outline", "Style.Bare", "Style.Shadow" };
+    private static readonly string[] CornerShapes = { "Corner.Round", "Corner.Square" };
+    private static readonly string[] FanUnits = { "FanUnit.Rpm", "FanUnit.Percent", "FanUnit.Both" };
     private static readonly string[] Layouts = { "Layout.Panel", "Layout.List", "Layout.Line", "Layout.Grid" };
 
     private bool _loading = true;
@@ -17,6 +20,10 @@ public sealed class OverlayPage : PageBase
     private ToggleSwitch _hotkeyToggle = new(), _metricsHotkeyToggle = new(), _autoOpen = new();
     private ComboBox _metricsCorner = new(), _preset = new(), _layout = new(), _columns = new();
     private Control _columnsRow = new Border();
+    private ComboBox _style = new(), _font = new(), _fanUnit = new(), _corners = new();
+    private Slider _opacity = new(), _scale = new();
+    private TextBlock _opacityText = new(), _scaleText = new();
+    private ToggleSwitch _heat = new();
     private readonly List<(CheckBox Box, int Bit)> _boxes = new();
 
     private static AppSettings S => Backend.Settings.Current;
@@ -73,6 +80,21 @@ public sealed class OverlayPage : PageBase
         _columns = new ComboBox { ItemsSource = new[] { "2", "3", "4" }, Width = 260, HorizontalAlignment = HorizontalAlignment.Left };
         _columns.SelectionChanged += (_, _) => MetricsChanged(_columns);
         _columnsRow = Ui.Row(UiHelper.L("Settings.MetricsColumns"), _columns, UiHelper.L("Settings.MetricsColumnsTip"));
+        _style = new ComboBox { ItemsSource = Styles.Select(UiHelper.L).ToList(), Width = 260, HorizontalAlignment = HorizontalAlignment.Left };
+        _style.SelectionChanged += (_, _) => MetricsChanged(_style);
+        _corners = new ComboBox { ItemsSource = CornerShapes.Select(UiHelper.L).ToList(), Width = 260, HorizontalAlignment = HorizontalAlignment.Left };
+        _corners.SelectionChanged += (_, _) => MetricsChanged(_corners);
+        _font = new ComboBox { ItemsSource = MetricsOverlayService.Faces.ToList(), Width = 260, HorizontalAlignment = HorizontalAlignment.Left };
+        _font.SelectionChanged += (_, _) => MetricsChanged(_font);
+        _fanUnit = new ComboBox { ItemsSource = FanUnits.Select(UiHelper.L).ToList(), Width = 260, HorizontalAlignment = HorizontalAlignment.Left };
+        _fanUnit.SelectionChanged += (_, _) => MetricsChanged(_fanUnit);
+        _opacityText = new TextBlock { Foreground = Skin.Muted, VerticalAlignment = VerticalAlignment.Center, MinWidth = 40 };
+        _scaleText = new TextBlock { Foreground = Skin.Muted, VerticalAlignment = VerticalAlignment.Center, MinWidth = 40 };
+        _opacity = new Slider { Minimum = 30, Maximum = 100, TickFrequency = 5, IsSnapToTickEnabled = true, Width = 260, HorizontalAlignment = HorizontalAlignment.Left };
+        _opacity.ValueChanged += (_, _) => { _opacityText.Text = ((int)Math.Round(_opacity.Value)).ToString(); MetricsChanged(_opacity); };
+        _scale = new Slider { Minimum = 70, Maximum = 200, TickFrequency = 10, IsSnapToTickEnabled = true, Width = 260, HorizontalAlignment = HorizontalAlignment.Left };
+        _scale.ValueChanged += (_, _) => { _scaleText.Text = ((int)Math.Round(_scale.Value)).ToString(); MetricsChanged(_scale); };
+        _heat = Ui.Toggle(S.MetricsHeat, _ => MetricsChanged(_heat), UiHelper.L("Settings.MetricsHeatTip"));
 
         _boxes.Clear();
         var gpu = Group("Settings.MetricsGroupGpu", ("Metric.Usage", MetricsOverlayService.ItemUsage), ("Metric.Temp", MetricsOverlayService.ItemTemp), ("Metric.Clock", MetricsOverlayService.ItemClock),
@@ -97,6 +119,13 @@ public sealed class OverlayPage : PageBase
             Ui.Row(UiHelper.L("Settings.MetricsPreset"), _preset, UiHelper.L("Settings.MetricsPresetTip")),
             Ui.Row(UiHelper.L("Settings.MetricsLayout"), _layout, UiHelper.L("Settings.MetricsLayoutTip")),
             _columnsRow,
+            Ui.Row(UiHelper.L("Settings.MetricsStyle"), _style, UiHelper.L("Settings.MetricsStyleTip")),
+            Ui.Row(UiHelper.L("Settings.MetricsCorners"), _corners, UiHelper.L("Settings.MetricsCornersTip")),
+            Ui.Row(UiHelper.L("Settings.MetricsFont"), _font, UiHelper.L("Settings.MetricsFontTip")),
+            Ui.Row(UiHelper.L("Settings.MetricsOpacity"), Ui.Horizontal(8, _opacity, _opacityText), UiHelper.L("Settings.MetricsOpacityTip")),
+            Ui.Row(UiHelper.L("Settings.MetricsScale"), Ui.Horizontal(8, _scale, _scaleText), UiHelper.L("Settings.MetricsScaleTip")),
+            Ui.Row(UiHelper.L("Settings.MetricsFanUnit"), _fanUnit, UiHelper.L("Settings.MetricsFanUnitTip")),
+            Ui.Row(UiHelper.L("Settings.MetricsHeat"), _heat),
             Ui.Label(UiHelper.L("Settings.MetricsItems")),
             groups,
             Ui.Muted(UiHelper.L("Overlay.FpsNote")),
@@ -147,6 +176,13 @@ public sealed class OverlayPage : PageBase
             _columns.SelectedIndex = Math.Clamp(S.MetricsColumns, 2, 4) - 2;
             _columnsRow.IsVisible = S.MetricsLayout == MetricsOverlayService.LayoutGrid;
             _preset.SelectedIndex = Math.Clamp(S.MetricsPreset, 0, MetricsOverlayService.PresetCustom);
+            _style.SelectedIndex = Math.Clamp(S.MetricsStyle, 0, Styles.Length - 1);
+            _corners.SelectedIndex = Math.Clamp(S.MetricsCorners, 0, CornerShapes.Length - 1);
+            _font.SelectedIndex = Math.Max(0, Array.IndexOf(MetricsOverlayService.Faces, S.MetricsFont));
+            _fanUnit.SelectedIndex = Math.Clamp(S.MetricsFanUnit, 0, FanUnits.Length - 1);
+            _opacity.Value = Math.Round(Math.Clamp(S.MetricsOpacity, 30, 100) / 5.0) * 5;
+            _scale.Value = Math.Round(Math.Clamp(S.MetricsScale, 70, 200) / 10.0) * 10;
+            _heat.IsChecked = S.MetricsHeat;
         }
         finally
         {
@@ -180,6 +216,13 @@ public sealed class OverlayPage : PageBase
         if (_metricsCorner.SelectedIndex >= 0) S.MetricsCorner = _metricsCorner.SelectedIndex;
         if (_layout.SelectedIndex >= 0) S.MetricsLayout = _layout.SelectedIndex;
         if (_columns.SelectedIndex >= 0) S.MetricsColumns = _columns.SelectedIndex + 2;
+        if (_style.SelectedIndex >= 0) S.MetricsStyle = _style.SelectedIndex;
+        if (_corners.SelectedIndex >= 0) S.MetricsCorners = _corners.SelectedIndex;
+        if (_font.SelectedIndex >= 0) S.MetricsFont = MetricsOverlayService.Faces[_font.SelectedIndex];
+        if (_fanUnit.SelectedIndex >= 0) S.MetricsFanUnit = _fanUnit.SelectedIndex;
+        S.MetricsOpacity = (int)Math.Round(_opacity.Value);
+        S.MetricsScale = (int)Math.Round(_scale.Value);
+        S.MetricsHeat = _heat.IsChecked == true;
         S.MetricsHotkeyEnabled = _metricsHotkeyToggle.IsChecked == true;
         S.MetricsAutoOpen = _autoOpen.IsChecked == true;
         _metricsHotkey.IsEnabled = S.MetricsHotkeyEnabled;

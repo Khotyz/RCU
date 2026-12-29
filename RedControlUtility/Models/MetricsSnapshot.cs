@@ -10,6 +10,9 @@ public sealed class MetricsSnapshot
     public double? TempEdgeC { get; set; }
     public double? TempHotspotC { get; set; }
     public double? TempMemoryC { get; set; }
+    public double? TempEdgeLimitC { get; set; }
+    public double? TempHotspotLimitC { get; set; }
+    public double? TempMemoryLimitC { get; set; }
     public double? PowerW { get; set; }
     public double? BoardPowerW { get; set; }
     public int? FanRpm { get; set; }

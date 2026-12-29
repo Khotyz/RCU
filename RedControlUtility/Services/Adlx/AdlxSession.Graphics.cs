@@ -34,6 +34,8 @@ public sealed partial class AdlxSession
     private const string NBoost = "Radeon Boost";
     private const string NEnhSync = "Enhanced Sync";
     private const string NFsr = "FidelityFX Super Resolution";
+    private const string NFsrFg = "FidelityFX Frame Generation Upgrade";
+    private const int FgSupportedSlot = 5, FgEnabledSlot = 6, FgSetEnabledSlot = 7;
 
     private static readonly Dictionary<string, string[]> Conflicts = new()
     {
@@ -73,7 +75,7 @@ public sealed partial class AdlxSession
 
     private bool ArchAllows(string name) => name switch
     {
-        NAfmf => Architecture is not (GpuArchitecture.Gcn or GpuArchitecture.Polaris or GpuArchitecture.Vega),
+        NAfmf or NFsrFg => Architecture is not (GpuArchitecture.Gcn or GpuArchitecture.Polaris or GpuArchitecture.Vega),
         NFsr => Architecture.SupportsFsr4(),
         _ => true
     };
@@ -109,11 +111,27 @@ public sealed partial class AdlxSession
         }
     }
 
+    private bool? _fgSafe;
+
+    private AdlxObject? FrameGenFeature()
+    {
+        if (_fgSafe == false) return null;
+        if (_fgSafe == null)
+        {
+            var first = ExtraGuard<AdlxObject?>("fg", null, () => Feature(_3d3, S3D.FidelityFxFrameGen, true));
+            _fgSafe = first != null;
+            return first;
+        }
+
+        return Feature(_3d3, S3D.FidelityFxFrameGen, true);
+    }
+
     private AdlxObject? Feature3D(string name) => !ArchAllows(name) ? null : name switch
     {
         NAntiLag => Feature(_3d, S3D.AntiLag, true),
         NAfmf => Feature(_3d1, S3D.Afmf, false),
         NFsr => Feature(_3d3, S3D.FidelityFxSuperResolution, true),
+        NFsrFg => FrameGenFeature(),
         NEnhSync => Feature(_3d, S3D.EnhancedSync, true),
         NChill => Feature(_3d, S3D.Chill, true),
         NFrtc => Feature(_3d, S3D.Frtc, true),
@@ -145,11 +163,23 @@ public sealed partial class AdlxSession
         {
             try
             {
-                foreach (var name in new[] { NAntiLag, NAfmf, NFsr, NEnhSync, NChill, NFrtc, NRis, NRsr, NBoost })
+                foreach (var name in new[] { NAntiLag, NAfmf, NFsr, NFsrFg, NEnhSync, NChill, NFrtc, NRis, NRsr, NBoost })
                 {
                     using var f = Feature3D(name);
                     bool usable = f != null && Usable(f);
-                    bool enabled = usable && f!.GetBool(4, out bool e).Succeeded() && e;
+                    if (name == NFsrFg)
+                    {
+                        if (f == null) LogService.Info("FSR Frame Generation upgrade: interface not returned by the driver");
+                        else if (usable)
+                        {
+                            bool sup = f.Supported(FgSupportedSlot);
+                            bool sup3 = f.Supported(3);
+                            LogService.Info($"FSR Frame Generation upgrade: IsSupported(slot {FgSupportedSlot})={sup}, probe slot 3={sup3}");
+                            usable = sup;
+                        }
+                    }
+
+                    bool enabled = usable && f!.GetBool(name == NFsrFg ? FgEnabledSlot : 4, out bool e).Succeeded() && e;
                     SetCap(caps, name, usable);
                     SetValue(s, name, enabled);
 
@@ -244,6 +274,7 @@ public sealed partial class AdlxSession
             case NAntiLag: c.AntiLag = value; break;
             case NAfmf: c.Afmf = value; break;
             case NFsr: c.Fsr = value; break;
+            case NFsrFg: c.FsrFg = value; break;
             case NEnhSync: c.EnhancedSync = value; break;
             case NChill: c.Chill = value; break;
             case NFrtc: c.Frtc = value; break;
@@ -260,6 +291,7 @@ public sealed partial class AdlxSession
             case NAntiLag: s.AntiLag = value; break;
             case NAfmf: s.Afmf = value; break;
             case NFsr: s.Fsr = value; break;
+            case NFsrFg: s.FsrFg = value; break;
             case NEnhSync: s.EnhancedSync = value; break;
             case NChill: s.Chill = value; break;
             case NFrtc: s.Frtc = value; break;
@@ -280,10 +312,24 @@ public sealed partial class AdlxSession
         }
     }
 
+    private static AdlxResult SetFrameGen(AdlxObject f, bool on)
+    {
+        bool supported = f.Supported(FgSupportedSlot);
+        LogService.Info($"FSR Frame Generation upgrade: IsSupported={supported}, requested {on}");
+        if (!supported) return AdlxResult.NotSupported;
+        var r = f.SetBool(FgSetEnabledSlot, on);
+        LogService.Info($"FSR Frame Generation upgrade: SetEnabled result {r}");
+        if (!r.Succeeded()) return r;
+        bool read = f.GetBool(FgEnabledSlot, out bool now).Succeeded();
+        LogService.Info($"FSR Frame Generation upgrade: driver answered {(read ? now.ToString() : "unreadable")}");
+        return read && now != on ? AdlxResult.Fail : r;
+    }
+
     private (bool Exists, bool Enabled) ReadState(string name)
     {
         using var f = Feature3D(name);
         if (f == null) return (false, false);
+        if (name == NFsrFg) return (true, f.Supported(FgSupportedSlot) && f.GetBool(FgEnabledSlot, out bool fg).Succeeded() && fg);
         bool on = f.GetBool(4, out bool e).Succeeded() && e;
         return (true, on);
     }
@@ -305,6 +351,7 @@ public sealed partial class AdlxSession
     {
         using var f = Feature3D(name);
         if (f == null) return AdlxResult.NotSupported;
+        if (name == NFsrFg) return SetFrameGen(f, on);
 
         bool supported = f.Supported();
         if (!supported && !force)
@@ -501,6 +548,7 @@ public sealed partial class AdlxSession
         Toggle(NBoost, s.Boost, false);
         Toggle(NAfmf, s.Afmf, true);
         Toggle(NFsr, s.Fsr, true);
+        Toggle(NFsrFg, s.FsrFg, true);
 
         if (s.Chill == true && (s.ChillMinFps != null || s.ChillMaxFps != null))
         {
@@ -721,6 +769,7 @@ public sealed partial class AdlxSession
         NAntiLag => S3D.AntiLag,
         NAfmf => S3D.Afmf,
         NFsr => S3D.FidelityFxSuperResolution,
+        NFsrFg => S3D.FidelityFxFrameGen,
         NEnhSync => S3D.EnhancedSync,
         NChill => S3D.Chill,
         NFrtc => S3D.Frtc,
@@ -735,6 +784,7 @@ public sealed partial class AdlxSession
         NAntiLag => c.AntiLag,
         NAfmf => c.Afmf,
         NFsr => c.Fsr,
+        NFsrFg => c.FsrFg,
         NEnhSync => c.EnhancedSync,
         NChill => c.Chill,
         NFrtc => c.Frtc,
@@ -747,7 +797,7 @@ public sealed partial class AdlxSession
     public string CompatReport(GraphicsCapabilities c)
     {
         var sb = new System.Text.StringBuilder($"ADLX compatibility: driver {AdlxVersion}, {Architecture} |");
-        foreach (var name in new[] { NAntiLag, NAfmf, NFsr, NEnhSync, NChill, NFrtc, NRis, NRsr, NBoost })
+        foreach (var name in new[] { NAntiLag, NAfmf, NFsr, NFsrFg, NEnhSync, NChill, NFrtc, NRis, NRsr, NBoost })
         {
             bool faulted;
             lock (_faulted) faulted = _faultedSlots.Contains(SlotOf(name));

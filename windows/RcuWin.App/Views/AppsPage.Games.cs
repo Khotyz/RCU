@@ -112,7 +112,7 @@ public sealed partial class AppsPage
         var scroll = new ScrollViewer { Height = 400, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto };
         var useGlobal = new CheckBox { Content = L("Apps.UseGlobal"), IsChecked = false, Foreground = Skin.Text };
         ToolTip.SetTip(useGlobal, L("Apps.UseGlobalTip"));
-        var add = new Button { Content = L("Apps.AddSelected"), Background = Skin.Accent, Foreground = Brushes.White, IsEnabled = false };
+        var add = new Button { Content = L("Apps.AddSelected"), Background = Skin.Accent, Foreground = Skin.OnAccent, IsEnabled = false };
         var cancel = new Button { Content = L("Common.Cancel") };
 
         var dlg = Modal(L("Apps.GamesTitle"), null!, 860);
@@ -228,7 +228,7 @@ public sealed partial class AppsPage
         ((Border)dlg.Content!).Child = Ui.Stack(10, Ui.Section(L("Apps.GamesTitle")), note, bar, count, scroll, useGlobal, buttons);
 
         Populate();
-        await dlg.ShowDialog(owner);
+        await Dialogs.ShowThemed(dlg, owner);
         if (!accepted) return;
 
         AppProfile? last = null;
@@ -266,7 +266,7 @@ public sealed partial class AppsPage
             var host = new VStack { Spacing = 2 };
             var scroll = new ScrollViewer { Height = 340, Content = host, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto };
             var empty = new TextBlock { Text = L("Apps.ProcNone"), Opacity = 0.7, IsVisible = false, Foreground = Skin.Text };
-            var add = new Button { Content = L("Apps.ProcAdd"), Background = Skin.Accent, Foreground = Brushes.White, IsEnabled = false };
+            var add = new Button { Content = L("Apps.ProcAdd"), Background = Skin.Accent, Foreground = Skin.OnAccent, IsEnabled = false };
             var cancel = new Button { Content = L("Common.Cancel") };
             var dlg = Modal(L("Apps.ProcTitle"), null!, 820);
 
@@ -357,7 +357,7 @@ public sealed partial class AppsPage
             ((Border)dlg.Content!).Child = Ui.Stack(10, Ui.Section(L("Apps.ProcTitle")), note, bar, scroll, empty, buttons);
 
             await Reload();
-            await dlg.ShowDialog(owner);
+            await Dialogs.ShowThemed(dlg, owner);
             if (!accepted || chosen == null) return;
 
             var app = NewApp(chosen.ExecutablePath, chosen.Name, "Process");

@@ -55,8 +55,9 @@ public static class ProfileCompatService
 
     private static bool StripFsr(GraphicsSettings g)
     {
-        bool had = g.Fsr != null;
+        bool had = g.Fsr != null || g.FsrFg != null;
         g.Fsr = null;
+        g.FsrFg = null;
         return had;
     }
 
