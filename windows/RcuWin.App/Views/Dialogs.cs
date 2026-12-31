@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Layout;
 using Avalonia.Platform.Storage;
+using RedControlUtility.Services;
 
 namespace RedControlUtility.Desktop.Views;
 
@@ -81,6 +82,18 @@ public static class Dialogs
         ((Border)dlg.Content!).Child = Ui.Stack(16, new TextBlock { Text = text, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Foreground = Skin.Text }, buttons);
         await ShowThemed(dlg, owner);
         return result;
+    }
+
+    public static async Task WhatsNewAsync()
+    {
+        var owner = Owner;
+        if (owner == null) return;
+        var dlg = Shell(UiHelper.L("WhatsNew.Title", UpdateService.CurrentText), null!);
+        var ok = new Button { Content = UiHelper.L("Common.Ok"), Background = Skin.Accent, Foreground = Skin.OnAccent, HorizontalAlignment = HorizontalAlignment.Right };
+        ok.Click += (_, _) => dlg.Close();
+        var body = new TextBlock { Text = UiHelper.L("WhatsNew.Body"), TextWrapping = Avalonia.Media.TextWrapping.Wrap, Foreground = Skin.Text, LineHeight = 22 };
+        ((Border)dlg.Content!).Child = Ui.Stack(16, body, ok);
+        await ShowThemed(dlg, owner);
     }
 
     public static async Task MessageAsync(string title, string text)

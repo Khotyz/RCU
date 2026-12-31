@@ -18,6 +18,8 @@
     <Resource Language="pt-br" />
     <Resource Language="es-es" />
     <Resource Language="zh-cn" />
+    <Resource Language="it-it" />
+    <Resource Language="ru-ru" />
   </Resources>
   <Applications>
     <Application Id="RedControlUtility" Executable="RedControlUtility.exe" EntryPoint="Windows.FullTrustApplication">

@@ -581,6 +581,7 @@ public sealed class SettingsPage : PageBase
         var driverCheck = Ui.Toggle(S.CheckDriverUpdates, v => Commit(() => S.CheckDriverUpdates = v), UiHelper.L("Settings.DriverAutoTip"));
         _checkUpdate = Ui.Button(UiHelper.L("Settings.UpdateCheck"), () => _ = CheckUpdateAsync());
         _checkUpdate.IsVisible = !packaged;
+        var whatsNew = Ui.Button(UiHelper.L("WhatsNew.Open"), () => _ = Dialogs.WhatsNewAsync());
         var checkDriver = Ui.Button(UiHelper.L("Settings.CheckDriver"), () => { }, false, UiHelper.L("Settings.CheckDriverTip"));
         checkDriver.Click += async (_, _) => await CheckDriverAsync(checkDriver);
         _versionText = new TextBlock { Text = UiHelper.L("Settings.UpdateVersion", UpdateService.CurrentText), Foreground = Skin.Muted, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
@@ -592,7 +593,7 @@ public sealed class SettingsPage : PageBase
             Ui.Section(UiHelper.L("Settings.GroupUpdates")),
             autoRow,
             Ui.Row(UiHelper.L("Settings.DriverAuto"), driverCheck, UiHelper.L("Settings.DriverAutoTip")),
-            Wrap(_checkUpdate, checkDriver, _versionText),
+            Wrap(_checkUpdate, checkDriver, whatsNew, _versionText),
             disclaimer));
     }
 

@@ -12,7 +12,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>RedControlUtility.Desktop</RootNamespace>
     <AssemblyName>RedControlUtility</AssemblyName>
-    <Version>0.4.4</Version>
+    <Version>0.4.5</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>..\..\RedControlUtility\Assets\AppIcon.ico</ApplicationIcon>
@@ -24,7 +24,7 @@
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
     <RcuBuildInstaller Condition="'$(RcuBuildInstaller)' == ''">true</RcuBuildInstaller>
     <PublishReadyToRun>true</PublishReadyToRun>
-    <SatelliteResourceLanguages>en;en-US;pt;pt-BR;es;es-ES;zh;zh-CN;zh-Hans;zh-Hans-CN</SatelliteResourceLanguages>
+    <SatelliteResourceLanguages>en;en-US;pt;pt-BR;es;es-ES;zh;zh-CN;zh-Hans;zh-Hans-CN;it;it-IT;ru;ru-RU</SatelliteResourceLanguages>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <TieredPGO>false</TieredPGO>
     <AutoreleasePoolSupport>false</AutoreleasePoolSupport>

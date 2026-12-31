@@ -1,4 +1,4 @@
-﻿param([Parameter(Mandatory)][string]$Path, [string]$Keep = 'en|en-us|pt|pt-br|es|es-es|zh|zh-cn|zh-hans|zh-hans-cn')
+﻿param([Parameter(Mandatory)][string]$Path, [string]$Keep = 'en|en-us|pt|pt-br|es|es-es|zh|zh-cn|zh-hans|zh-hans-cn|it|it-it|ru|ru-ru')
 $Path = $Path.TrimEnd('\')
 $keepSet = $Keep.ToLowerInvariant().Split('|')
 Get-ChildItem -LiteralPath $Path -Directory | Where-Object {

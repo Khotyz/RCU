@@ -111,7 +111,7 @@ jobs:
             $_.Name -match '^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$' -and $_.Name -notin $allowedCultures
           }
           if ($unexpected) { throw "Unexpected culture folders: $($unexpected.Name -join ', ')" }
-          $expectedLocales = 'en-US', 'pt-BR', 'es-ES', 'zh-CN'
+          $expectedLocales = 'en-US', 'pt-BR', 'es-ES', 'zh-CN', 'it-IT', 'ru-RU'
           $baseline = (Get-Content publish/locales/en-US.json -Raw | ConvertFrom-Json -AsHashtable).Keys
           $localeFiles = Get-ChildItem publish/locales -Filter '*.json' -File -Recurse
           if (Compare-Object $expectedLocales @($localeFiles.BaseName)) { throw 'Unexpected set of published locales.' }

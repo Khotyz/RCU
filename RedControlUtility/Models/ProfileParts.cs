@@ -8,5 +8,6 @@ public enum ProfileParts
     Graphics = 2,
     Display = 4,
     Apps = 8,
-    All = Tuning | Graphics | Display | Apps
+    Overlay = 16,
+    All = Tuning | Graphics | Display | Apps | Overlay
 }

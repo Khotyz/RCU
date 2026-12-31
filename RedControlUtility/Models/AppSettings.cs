@@ -85,6 +85,8 @@ public sealed class AppSettings
     public int WindowW { get; set; }
     public int WindowH { get; set; }
     public bool HideAdminNotice { get; set; }
+    public bool TraceGroupAdded { get; set; }
+    public string WhatsNewSeen { get; set; } = string.Empty;
     public bool CheckDriverUpdates { get; set; } = true;
     public string LastKnownDriverVersion { get; set; } = string.Empty;
     public string DismissedDriverVersion { get; set; } = string.Empty;

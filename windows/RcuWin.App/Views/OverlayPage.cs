@@ -24,6 +24,8 @@ public sealed class OverlayPage : PageBase
     private Slider _opacity = new(), _scale = new();
     private TextBlock _opacityText = new(), _scaleText = new();
     private ToggleSwitch _heat = new();
+    private TextBlock _fpsStatus = new();
+    private Button _fpsAllow = new();
     private readonly List<(CheckBox Box, int Bit)> _boxes = new();
 
     private static AppSettings S => Backend.Settings.Current;
@@ -129,6 +131,7 @@ public sealed class OverlayPage : PageBase
             Ui.Label(UiHelper.L("Settings.MetricsItems")),
             groups,
             Ui.Muted(UiHelper.L("Overlay.FpsNote")),
+            FpsAccessRow(),
             Ui.Horizontal(8, Ui.Button(UiHelper.L("Settings.MetricsToggle"), () => MetricsOverlayService.Shared.Toggle(), false, UiHelper.L("Settings.MetricsToggleTip"))));
         root.Children.Add(Ui.Card(metricsCard));
 
@@ -137,13 +140,42 @@ public sealed class OverlayPage : PageBase
         return root;
     }
 
+    private Control FpsAccessRow()
+    {
+        _fpsStatus = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+        _fpsAllow = Ui.Button(UiHelper.L("Fps.Allow"), async () =>
+        {
+            await FpsAccess.RunAsync();
+            RefreshFpsAccess();
+        }, true, UiHelper.L("Fps.AllowTip"));
+        RefreshFpsAccess();
+        return Ui.Horizontal(12, _fpsAllow, _fpsStatus);
+    }
+
+    private void RefreshFpsAccess()
+    {
+        var state = FpsAccess.State();
+        _fpsAllow.IsVisible = state == TraceAccessState.Needed;
+        if (state == TraceAccessState.Ready)
+        {
+            _fpsStatus.Text = "\u2713 " + UiHelper.L("Fps.StatusReady");
+            _fpsStatus.Foreground = Skin.Good;
+        }
+        else
+        {
+            _fpsStatus.Text = "\u26A0 " + UiHelper.L(state == TraceAccessState.Pending ? "Fps.StatusPending" : "Fps.StatusNeeded");
+            _fpsStatus.Foreground = Skin.Warn;
+        }
+    }
+
     private Control Group(string titleKey, params (string Key, int Bit)[] items)
     {
         var panel = new StackPanel { Spacing = 2 };
         panel.Children.Add(new TextBlock { Text = UiHelper.L(titleKey), FontSize = 12, Foreground = Skin.Muted });
         foreach (var (key, bit) in items)
         {
-            var box = new CheckBox { Content = UiHelper.L(key) };
+            bool needsEvents = key is "Metric.OnePercentLow" or "Metric.FrameGraph";
+            var box = new CheckBox { Content = UiHelper.L(key) + (needsEvents && FpsAccess.State() != TraceAccessState.Ready ? " \u26A0" : string.Empty) };
             if (key is "Metric.OnePercentLow" or "Metric.FrameGraph") ToolTip.SetTip(box, UiHelper.L(key + "Tip"));
             box.IsCheckedChanged += (_, _) => MetricsChanged(box);
             _boxes.Add((box, bit));

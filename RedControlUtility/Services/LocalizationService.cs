@@ -16,7 +16,9 @@ public sealed class LocalizationService
         ("pt-BR", "Português (Brasil)"),
         ("en-US", "English (US)"),
         ("es-ES", "Español"),
-        ("zh-CN", "简体中文")
+        ("zh-CN", "简体中文"),
+        ("it-IT", "Italiano"),
+        ("ru-RU", "Русский")
     });
 
     public static string DetectSystemLanguage() => DetectLanguage(CultureInfo.CurrentUICulture);
@@ -25,6 +27,8 @@ public sealed class LocalizationService
     {
         "pt" => "pt-BR",
         "es" => "es-ES",
+        "it" => "it-IT",
+        "ru" => "ru-RU",
         "zh" when !culture.Name.Contains("-Hant", StringComparison.OrdinalIgnoreCase) &&
                    culture.Name is not ("zh-TW" or "zh-HK" or "zh-MO" or "zh-CHT") => "zh-CN",
         _ => "en-US"

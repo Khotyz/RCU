@@ -290,7 +290,8 @@ public sealed class ProfilesPage : PageBase
             [ProfileParts.Tuning] = new() { Content = UiHelper.L("Nav.Tuning"), IsChecked = true },
             [ProfileParts.Graphics] = new() { Content = UiHelper.L("Nav.Graphics"), IsChecked = true },
             [ProfileParts.Display] = new() { Content = UiHelper.L("Nav.Display"), IsChecked = true },
-            [ProfileParts.Apps] = new() { Content = UiHelper.L("Nav.Apps"), IsChecked = true }
+            [ProfileParts.Apps] = new() { Content = UiHelper.L("Nav.Apps"), IsChecked = true },
+            [ProfileParts.Overlay] = new() { Content = UiHelper.L("Nav.Overlay"), IsChecked = true }
         };
         var dlg = new Window
         {
@@ -353,7 +354,7 @@ public sealed class ProfilesPage : PageBase
             string? path = await Dialogs.SaveFileAsync(UiHelper.L("Profiles.Export"), $"{entry.Profile.ProfileName}{suffix}.json", "json");
             if (string.IsNullOrWhiteSpace(path)) return;
             CommitName();
-            RedControlUtility.App.Library.Export(id, path, parts);
+            RedControlUtility.App.Library.Export(id, path, parts, OverlayLook.From(Backend.Settings.Current));
             MainWindow.Toast(UiHelper.L("Profiles.Exported") + " " + path);
         }
         catch (Exception ex)
@@ -378,11 +379,22 @@ public sealed class ProfilesPage : PageBase
 
             var keys = await Task.Run(() => RedControlUtility.App.Hardware.ReadDisplays(false, true).Select(DisplayPersistenceService.Key).ToList());
             var skipped = ProfileCompatService.Adapt(loaded, RedControlUtility.App.Hardware.CurrentGpu, keys);
+            bool overlayApplied = false;
+            if (loaded.Overlay != null)
+            {
+                loaded.Overlay.ApplyTo(Backend.Settings.Current);
+                loaded.Overlay = null;
+                Backend.Settings.Save();
+                MetricsOverlayService.Shared.Reconfigure();
+                overlayApplied = true;
+            }
+
             string id = RedControlUtility.App.Library.Import(loaded, Path.GetFileNameWithoutExtension(path));
             Load();
             ProfileActions.Notify();
             string name = RedControlUtility.App.Library.Find(id)?.Profile.ProfileName ?? string.Empty;
-            if (skipped.Count > 0) MainWindow.Toast(UiHelper.L("Profiles.ImportedAsNew", name) + "\n" + UiHelper.L("Profiles.ImportSkipped", string.Join(", ", skipped.Select(k => UiHelper.L(k)))), true);
+            if (overlayApplied) MainWindow.Toast(UiHelper.L("Profiles.OverlayImported"));
+            else if (skipped.Count > 0) MainWindow.Toast(UiHelper.L("Profiles.ImportedAsNew", name) + "\n" + UiHelper.L("Profiles.ImportSkipped", string.Join(", ", skipped.Select(k => UiHelper.L(k)))), true);
             else MainWindow.Toast(UiHelper.L("Profiles.ImportedAsNew", name) + " " + UiHelper.L("Profiles.ImportedHint"));
         }
         catch (Exception ex)

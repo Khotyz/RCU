@@ -17,4 +17,5 @@ public sealed class UtilityProfile
     public List<AppProfile> Apps { get; set; } = new();
     public AppProfile GlobalGame { get; set; } = new() { Name = "Global" };
     public Dictionary<string, DisplaySettings> Displays { get; set; } = new();
+    public OverlayLook? Overlay { get; set; }
 }

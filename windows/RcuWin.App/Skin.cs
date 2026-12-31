@@ -152,6 +152,16 @@ public static class Skin
         foreach (var k in new[] { "MenuFlyoutItemBackgroundPressed", "MenuItemBackgroundPressed" }) Res(k, menuPress);
         foreach (var k in new[] { "MenuFlyoutItemForeground", "MenuFlyoutItemForegroundPointerOver", "MenuFlyoutItemForegroundPressed", "MenuItemForeground", "MenuItemForegroundPointerOver", "MenuItemForegroundPressed", "MenuItemForegroundSelected" }) Res(k, def.Text);
         Res("MenuFlyoutPresenterBackground", def.Surface);
+        var comboSelected = Blend(def.Surface, def.Accent, 0.30);
+        var comboSelectedHover = Blend(def.Surface, def.Accent, 0.42);
+        Res("ComboBoxItemBackground", Avalonia.Media.Colors.Transparent);
+        Res("ComboBoxItemBackgroundPointerOver", menuHover);
+        Res("ComboBoxItemBackgroundPressed", menuPress);
+        Res("ComboBoxItemBackgroundSelected", comboSelected);
+        Res("ComboBoxItemBackgroundSelectedUnfocused", comboSelected);
+        Res("ComboBoxItemBackgroundSelectedPointerOver", comboSelectedHover);
+        Res("ComboBoxItemBackgroundSelectedPressed", comboSelectedHover);
+        foreach (var k in new[] { "ComboBoxItemForeground", "ComboBoxItemForegroundPointerOver", "ComboBoxItemForegroundPressed", "ComboBoxItemForegroundSelected", "ComboBoxItemForegroundSelectedUnfocused", "ComboBoxItemForegroundSelectedPointerOver", "ComboBoxItemForegroundSelectedPressed" }) Res(k, def.Text);
         Res("ToolTipBackground", def.Surface);
         Res("ToolTipForeground", def.Text);
         Res("ToolTipBorderBrush", def.ControlBorder);

@@ -54,6 +54,8 @@ public sealed class MainWindow : Window
     private bool _showUpdate = true;
     private bool _showDriver;
     private bool _showAdmin;
+    private bool _showFps;
+    private bool _whatsNewPending;
     private string _drift = string.Empty;
     private DispatcherTimer? _driftTimer;
     private bool _opened;
@@ -141,6 +143,13 @@ public sealed class MainWindow : Window
             _showAdmin = true;
             RefreshBanners();
         });
+        FpsAccess.Changed += () => Dispatcher.UIThread.Post(RefreshBanners);
+        ProcessElevation.FpsRequested += () => Dispatcher.UIThread.Post(() =>
+        {
+            if (Backend.Settings.Current.HideAdminNotice && !ProcessElevation.PendingSignOut) return;
+            _showFps = true;
+            RefreshBanners();
+        });
         UpdateService.Found += _ => Dispatcher.UIThread.Post(() => { _showUpdate = true; RefreshBanners(); });
         DriverCheckService.Found += _ => Dispatcher.UIThread.Post(() => { _showDriver = true; RefreshBanners(); });
         SessionRecorderService.Attach();
@@ -155,7 +164,39 @@ public sealed class MainWindow : Window
         Opened += OnOpened;
         RedControlUtility.App.AskWhenReady = AskWhenReadyAsync;
         if (RedControlUtility.App.SafeMode) _index = 6;
+        PrepareWhatsNew();
         Rebuild();
+    }
+
+    private void PrepareWhatsNew()
+    {
+        var s = Backend.Settings.Current;
+        string current = UpdateService.CurrentText;
+        if (s.WhatsNewSeen == current || Environment.GetEnvironmentVariable("RCU_DEMO") == "1") return;
+        if (Backend.Settings.FreshInstall && s.WhatsNewSeen.Length == 0)
+        {
+            s.WhatsNewSeen = current;
+            Backend.Settings.Save();
+            return;
+        }
+
+        _whatsNewPending = true;
+    }
+
+    private async void TryShowWhatsNew()
+    {
+        if (!_whatsNewPending || !IsVisible || _hiddenToTray) return;
+        _whatsNewPending = false;
+        try
+        {
+            Backend.Settings.Current.WhatsNewSeen = UpdateService.CurrentText;
+            Backend.Settings.Save();
+            await Dialogs.WhatsNewAsync();
+        }
+        catch (Exception ex)
+        {
+            LogService.Error($"Whats new: {ex.Message}");
+        }
     }
 
     private async void OnOpened(object? sender, EventArgs e)
@@ -193,6 +234,7 @@ public sealed class MainWindow : Window
         }
 
         if (Backend.Settings.Current.AutoSyncGames && !RedControlUtility.App.SafeMode) GameSyncService.Run(new DispatcherQueue());
+        TryShowWhatsNew();
     }
 
     public void StartHidden()
@@ -451,6 +493,41 @@ public sealed class MainWindow : Window
                 }, false)));
         }
 
+        if (_showFps)
+        {
+            if (ProcessElevation.PendingSignOut)
+            {
+                _banners.Children.Add(BannerBox(UiHelper.L("Fps.SignOutTitle"), UiHelper.L("Fps.SignOutMessage"),
+                    (UiHelper.L("Fps.SignOut"), ProcessElevation.SignOut, true),
+                    (UiHelper.L("Fps.Later"), () =>
+                    {
+                        _showFps = false;
+                        RefreshBanners();
+                    }, false)));
+            }
+            else
+            {
+                var buttons = new List<(string, Action, bool)>
+                {
+                    (UiHelper.L("Fps.Allow"), () => _ = FpsAccess.RunAsync(), true)
+                };
+                if (!PackageService.IsPackaged)
+                    buttons.Add((UiHelper.L("Admin.Restart"), () =>
+                    {
+                        if (ProcessElevation.RestartElevated()) ExitApp();
+                        else ShowDrift(UiHelper.L("Admin.Failed"), true);
+                    }, false));
+                buttons.Add((UiHelper.L("Admin.Later"), () =>
+                {
+                    Backend.Settings.Current.HideAdminNotice = true;
+                    Backend.Settings.Save();
+                    _showFps = false;
+                    RefreshBanners();
+                }, false));
+                _banners.Children.Add(BannerBox(UiHelper.L("Fps.Title"), UiHelper.L("Fps.Message"), buttons.ToArray()));
+            }
+        }
+
         if (_drift.Length > 0) _banners.Children.Add(BannerBox(_drift, null));
         if (_banners.Children.Count == 0) _banners.Margin = new Thickness(0);
     }
@@ -649,6 +726,7 @@ public sealed class MainWindow : Window
         if (_page == null) Navigate(_lastIndex);
         Activate();
         if (_index == 0 && !RedControlUtility.App.Sensors.Running) RedControlUtility.App.Sensors.Start(Backend.Settings.Current.SensorIntervalMs);
+        Dispatcher.UIThread.Post(TryShowWhatsNew);
     }
 
     public void RestartSelf()

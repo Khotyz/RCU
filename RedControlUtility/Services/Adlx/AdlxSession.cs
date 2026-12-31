@@ -268,6 +268,27 @@ public sealed partial class AdlxSession : IDisposable
         }
     }
 
+    private int _fanMaxRpm = -1;
+
+    private int ReadFanMaxRpm()
+    {
+        if (_fanMaxRpm >= 0) return _fanMaxRpm;
+        _fanMaxRpm = 0;
+        try
+        {
+            if (_perf == null || _gpu == null) return 0;
+            if (!_perf.GetPtrWith(21, _gpu.Ptr, out IntPtr p).Succeeded() || p == IntPtr.Zero) return 0;
+            using var support = new AdlxObject(p);
+            if (support.GetInt2(19, out _, out int max).Succeeded() && max is >= 500 and <= 20000) _fanMaxRpm = max;
+        }
+        catch (Exception ex)
+        {
+            LogService.Warn($"Fan speed range: {ex.Message}");
+        }
+
+        return _fanMaxRpm;
+    }
+
     public (int? Edge, int? Hotspot) ReadTempLimits()
     {
         lock (_sync)
@@ -328,6 +349,11 @@ public sealed partial class AdlxSession : IDisposable
 
                 using var m3 = m.Query("IADLXGPUMetrics3");
                 if (m3 != null && m3.GetInt(19, out int duty).Succeeded() && duty is >= 0 and <= 100) snap.FanDutyPercent = duty;
+                if (snap.FanDutyPercent == null && snap.FanRpm.HasValue)
+                {
+                    int max = ReadFanMaxRpm();
+                    if (max > 0) snap.FanDutyPercent = Math.Clamp((int)Math.Round(snap.FanRpm.Value * 100.0 / max), 0, 100);
+                }
             }
             catch (Exception ex)
             {

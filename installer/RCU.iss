@@ -16,7 +16,7 @@
 #if AppName == "" || AppVersion == ""
   #error The published executable is missing ProductName or ProductVersion.
 #endif
-#define CultureFolders "|en|en-us|pt|pt-br|es|es-es|zh|zh-cn|zh-hans|zh-hans-cn|"
+#define CultureFolders "|en|en-us|pt|pt-br|es|es-es|zh|zh-cn|zh-hans|zh-hans-cn|it|it-it|ru|ru-ru|"
 #define AsciiLetters "abcdefghijklmnopqrstuvwxyz"
 
 [Setup]
@@ -54,6 +54,8 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "simplifiedchinese"; MessagesFile: "languages\ChineseSimplified.isl"
+Name: "italian"; MessagesFile: "compiler:Languages\Italian.isl"
+Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [CustomMessages]
 english.StartupTask=Start with Windows
@@ -80,6 +82,8 @@ Source: "{#PublishPath}locales\en-US.json"; DestDir: "{app}\locales"; Flags: ign
 Source: "{#PublishPath}locales\pt-BR.json"; DestDir: "{app}\locales"; Flags: ignoreversion
 Source: "{#PublishPath}locales\es-ES.json"; DestDir: "{app}\locales"; Flags: ignoreversion
 Source: "{#PublishPath}locales\zh-CN.json"; DestDir: "{app}\locales"; Flags: ignoreversion
+Source: "{#PublishPath}locales\it-IT.json"; DestDir: "{app}\locales"; Flags: ignoreversion
+Source: "{#PublishPath}locales\ru-RU.json"; DestDir: "{app}\locales"; Flags: ignoreversion
 #define FindHandle
 #define FindResult
 #sub IncludePublishedFolder

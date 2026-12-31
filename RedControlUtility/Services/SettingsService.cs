@@ -25,8 +25,11 @@ public sealed class SettingsService
 
     public AppSettings Current { get; private set; } = new();
 
+    public bool FreshInstall { get; private set; }
+
     public void Load()
     {
+        FreshInstall = !File.Exists(AppPaths.SettingsFile);
         try
         {
             if (File.Exists(AppPaths.SettingsFile))

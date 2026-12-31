@@ -140,11 +140,12 @@ public sealed class ProfileLibraryService
         return Add(loaded);
     }
 
-    public string Export(string id, string path, ProfileParts parts = ProfileParts.All)
+    public string Export(string id, string path, ProfileParts parts = ProfileParts.All, OverlayLook? overlay = null)
     {
         var p = id == ActiveId ? App.CurrentProfile : App.Profiles.LoadProfile(PathFor(id));
         if (p == null || parts == ProfileParts.None) return string.Empty;
-        if (parts != ProfileParts.All) p = Strip(Clone(p), parts);
+        p = Strip(Clone(p), parts);
+        p.Overlay = parts.HasFlag(ProfileParts.Overlay) ? overlay : null;
         File.WriteAllText(path, JsonSerializer.Serialize(p, Json.Options));
         return path;
     }
@@ -152,6 +153,7 @@ public sealed class ProfileLibraryService
     public static UtilityProfile Strip(UtilityProfile p, ProfileParts keep)
     {
         var blank = new UtilityProfile();
+        if (!keep.HasFlag(ProfileParts.Overlay)) p.Overlay = null;
         if (!keep.HasFlag(ProfileParts.Tuning)) p.Tuning = blank.Tuning;
         if (!keep.HasFlag(ProfileParts.Graphics)) p.Graphics = blank.Graphics;
         if (!keep.HasFlag(ProfileParts.Display))

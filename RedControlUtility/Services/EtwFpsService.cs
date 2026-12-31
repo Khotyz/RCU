@@ -174,7 +174,7 @@ public sealed unsafe class EtwFpsService
             if (rc == ERROR_ACCESS_DENIED)
             {
                 Status = EtwFpsStatus.NeedsAdmin;
-                ProcessElevation.Request();
+                ProcessElevation.RequestFps();
                 return false;
             }
 

@@ -62,6 +62,27 @@ public static class Program
             }
         }
 
+        Skin.Apply((int)AppTheme.Dark);
+        Pump(400);
+        foreach (var (code, _) in RedControlUtility.Services.LocalizationService.Supported)
+        {
+            if (code == "en-US") continue;
+            settings.Language = code;
+            RedControlUtility.App.Localization.LoadLanguage(code);
+            Pump(800);
+            string langDir = Path.Combine(outDir, code);
+            Directory.CreateDirectory(langDir);
+            for (int i = 0; i < Pages.Length; i++)
+            {
+                window.Navigate(i);
+                Pump(1200);
+                var frame = window.CaptureRenderedFrame();
+                if (frame == null) continue;
+                frame.Save(Path.Combine(langDir, $"win-dark-{Pages[i]}.png"));
+                saved++;
+            }
+        }
+
         Console.WriteLine($"Saved {saved} screenshots to {Path.GetFullPath(outDir)}");
         return saved > 0 ? 0 : 1;
     }
